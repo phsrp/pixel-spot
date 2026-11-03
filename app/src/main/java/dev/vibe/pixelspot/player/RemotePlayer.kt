@@ -55,6 +55,12 @@ class RemotePlayer(private val context: Context) {
     private var stateSub: Subscription<PlayerState>? = null
     private var lastImageUri: ImageUri? = null
 
+    /**
+     * Goes up on every connect and disconnect. A connection that finishes after the screen asking
+     * for it has already let go would otherwise stay open, and Spotify then turns new ones down.
+     */
+    private var attempt = 0
+
     val localArt = LocalArtCache(context)
 
     private val _status = MutableStateFlow<RemoteStatus>(RemoteStatus.Disconnected)
@@ -77,18 +83,24 @@ class RemotePlayer(private val context: Context) {
             return
         }
         _status.value = RemoteStatus.Connecting
+        val thisAttempt = ++attempt
         val params = ConnectionParams.Builder(clientId)
             .setRedirectUri(SpotifyAuth.REDIRECT_URI)
             .showAuthView(true)
             .build()
         SpotifyAppRemote.connect(activity, params, object : Connector.ConnectionListener {
             override fun onConnected(appRemote: SpotifyAppRemote) {
+                if (thisAttempt != attempt) {
+                    SpotifyAppRemote.disconnect(appRemote) // no longer wanted
+                    return
+                }
                 remote = appRemote
                 _status.value = RemoteStatus.Connected
                 subscribe(appRemote)
             }
 
             override fun onFailure(error: Throwable) {
+                if (thisAttempt != attempt) return
                 remote = null
                 _status.value = RemoteStatus.Failed(explain(error))
             }
@@ -96,6 +108,7 @@ class RemotePlayer(private val context: Context) {
     }
 
     fun disconnect() {
+        attempt++
         stateSub?.cancel()
         stateSub = null
         remote?.let { SpotifyAppRemote.disconnect(it) }

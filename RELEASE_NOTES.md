@@ -1,2 +1,5 @@
-- Fixed the lock screen player stopping after a while: it no longer gets stuck thinking it's already open, and it retries if Spotify doesn't answer the first time
+- Fixed the lock screen player stopping after a while:
+  - It no longer closes itself while the screen is off, so it's ready however long the screen was off
+  - Its Spotify connection no longer gets left open, which made Spotify turn later connections down
+  - It no longer gets stuck thinking it's already open, and it retries if Spotify doesn't answer the first time
 - New "Keep it running" button in Settings → Lock screen, so OxygenOS's battery saving doesn't stop the lock screen player

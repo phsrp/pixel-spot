@@ -13,6 +13,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -94,6 +97,9 @@ class LockPlayerActivity : ComponentActivity() {
     /** Spotify can turn the first connection down, especially after playing for a long time. */
     private var connectAttempts = 0
 
+    /** Only counts while the player is on screen: Android pauses its updates while the display is off. */
+    private var answerTimeout: Job? = null
+
     private lateinit var prefs: Prefs
     private lateinit var player: RemotePlayer
 
@@ -164,13 +170,6 @@ class LockPlayerActivity : ComponentActivity() {
                     else -> Unit
                 }
             }
-            // Leave if Spotify still isn't answering, which usually means it isn't playing.
-            LaunchedEffect(np == null) {
-                if (np == null) {
-                    delay(10_000)
-                    finish()
-                }
-            }
             // Pausing on this screen leaves a minute to press play again. Anything else that
             // isn't playing means this screen shouldn't be here.
             LaunchedEffect(np?.isPaused) {
@@ -219,12 +218,18 @@ class LockPlayerActivity : ComponentActivity() {
         isVisible = true
         connectAttempts = 0
         connect()
+        // Leave if Spotify still isn't answering, which usually means it isn't playing.
+        answerTimeout = lifecycleScope.launch {
+            delay(10_000)
+            if (player.nowPlaying.value == null) finish()
+        }
     }
 
     override fun onStop() {
         super.onStop()
         isVisible = false
         lastHiddenAt = System.currentTimeMillis()
+        answerTimeout?.cancel()
         player.disconnect()
     }
 
