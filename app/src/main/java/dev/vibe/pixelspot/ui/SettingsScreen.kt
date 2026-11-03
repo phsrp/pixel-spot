@@ -34,6 +34,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -177,7 +178,10 @@ private fun LockScreenGroup(settings: UiSettings, onChange: ((UiSettings) -> UiS
     val nm = context.getSystemService(NotificationManager::class.java)
     var fullScreenAllowed by remember { mutableStateOf(true) }
     var instantAllowed by remember { mutableStateOf(true) }
+    var batteryUnrestricted by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
+        batteryUnrestricted = context.getSystemService(PowerManager::class.java)
+            .isIgnoringBatteryOptimizations(context.packageName)
         fullScreenAllowed = Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent()
         instantAllowed = Settings.canDrawOverlays(context)
         onPauseOrDispose { }
@@ -203,6 +207,16 @@ private fun LockScreenGroup(settings: UiSettings, onChange: ((UiSettings) -> UiS
                 "Also shows it when you turn the screen off, dimmed, until the music stops (uses more battery)",
                 settings.lockScreenKeepOn,
             ) { v -> apply { it.copy(lockScreenKeepOn = v) } }
+            if (!batteryUnrestricted) {
+                Text(
+                    "OxygenOS may stop the lock screen player in the background to save battery. Let Pixel Spot keep running so it keeps working.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(onClick = {
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+                    runCatching { context.startActivity(intent) }
+                }) { Text("Keep it running") }
+            }
             if (!instantAllowed && !settings.lockScreenKeepOn) {
                 Text(
                     "Optional: allow \"Display over other apps\" so the player is ready the moment you wake your phone, with no delay.",

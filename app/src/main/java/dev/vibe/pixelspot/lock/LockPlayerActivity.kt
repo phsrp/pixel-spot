@@ -82,10 +82,17 @@ import kotlin.random.Random
 class LockPlayerActivity : ComponentActivity() {
 
     companion object {
-        /** True from opening until closing, including while the screen is off. */
-        @Volatile var isOpen = false
+        /** True while the player is on screen. */
+        @Volatile var isVisible = false
+            private set
+
+        /** When the player last left the screen, e.g. because you turned the display off. */
+        @Volatile var lastHiddenAt = 0L
             private set
     }
+
+    /** Spotify can turn the first connection down, especially after playing for a long time. */
+    private var connectAttempts = 0
 
     private lateinit var prefs: Prefs
     private lateinit var player: RemotePlayer
@@ -108,7 +115,6 @@ class LockPlayerActivity : ComponentActivity() {
             finish()
             return
         }
-        isOpen = true
         ContextCompat.registerReceiver(this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
 
         if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -147,12 +153,21 @@ class LockPlayerActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(status) {
-                if (status is RemoteStatus.Failed || status == RemoteStatus.SpotifyNotInstalled) finish()
+                when (status) {
+                    RemoteStatus.SpotifyNotInstalled -> finish()
+                    is RemoteStatus.Failed -> if (connectAttempts < 3) {
+                        delay(1_500)
+                        connect()
+                    } else {
+                        finish()
+                    }
+                    else -> Unit
+                }
             }
-            // Leave if Spotify isn't answering, which usually means it isn't playing.
+            // Leave if Spotify still isn't answering, which usually means it isn't playing.
             LaunchedEffect(np == null) {
                 if (np == null) {
-                    delay(6_000)
+                    delay(10_000)
                     finish()
                 }
             }
@@ -192,20 +207,29 @@ class LockPlayerActivity : ComponentActivity() {
         if (!km.isKeyguardLocked) finish()
     }
 
+    private fun connect() {
+        connectAttempts++
+        prefs.clientId?.let { player.connect(this, it) }
+    }
+
     override fun onStart() {
         super.onStart()
         if (unlockedWhileAwake()) finish()
         if (isFinishing) return
-        prefs.clientId?.let { player.connect(this, it) }
+        isVisible = true
+        connectAttempts = 0
+        connect()
     }
 
     override fun onStop() {
         super.onStop()
+        isVisible = false
+        lastHiddenAt = System.currentTimeMillis()
         player.disconnect()
     }
 
     override fun onDestroy() {
-        isOpen = false
+        isVisible = false
         runCatching { unregisterReceiver(unlocked) }
         super.onDestroy()
     }

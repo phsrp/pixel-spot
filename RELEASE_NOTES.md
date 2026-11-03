@@ -1,2 +1,2 @@
-- Lock screen player now only appears while Spotify is playing, not for videos, games or paused music
-- If you pause on the lock screen player, it stays for a minute so you can press play again
+- Fixed the lock screen player stopping after a while: it no longer gets stuck thinking it's already open, and it retries if Spotify doesn't answer the first time
+- New "Keep it running" button in Settings → Lock screen, so OxygenOS's battery saving doesn't stop the lock screen player

@@ -48,13 +48,19 @@ class LockScreenService : Service() {
     private val screenEvents = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val music = musicMayBePlaying()
-            // Already open: leave it. Reopening it here is what would wake a screen you just turned off.
-            val canOpen = music && !LockPlayerActivity.isOpen
             when (intent.action) {
+                // If the player is behind something else (the camera, a call...), this brings it back.
                 Intent.ACTION_SCREEN_ON ->
-                    if (canOpen && getSystemService(KeyguardManager::class.java).isKeyguardLocked) showOverLockScreen()
+                    if (music && !LockPlayerActivity.isVisible &&
+                        getSystemService(KeyguardManager::class.java).isKeyguardLocked
+                    ) {
+                        if (Settings.canDrawOverlays(context)) openWhileScreenOff() else showOverLockScreen()
+                    }
                 Intent.ACTION_SCREEN_OFF -> when {
-                    !canOpen -> Unit
+                    !music -> Unit
+                    // You just turned the player's screen off: reopening it would wake the display.
+                    LockPlayerActivity.isVisible ||
+                        System.currentTimeMillis() - LockPlayerActivity.lastHiddenAt < 3_000 -> Unit
                     Prefs(context).settings.value.lockScreenKeepOn -> showOverLockScreen()
                     // Opens it behind the dark screen, ready for the next wake. If this can't
                     // happen, the wake itself opens it, just with a short delay.
@@ -109,7 +115,7 @@ class LockScreenService : Service() {
         }
     }
 
-    /** Unlike [showOverLockScreen], this doesn't wake the display. */
+    /** Unlike [showOverLockScreen], this doesn't wake the display (needs "Display over other apps"). */
     private fun openWhileScreenOff() {
         val intent = Intent(this, LockPlayerActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
