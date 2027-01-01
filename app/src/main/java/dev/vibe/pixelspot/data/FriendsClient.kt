@@ -31,13 +31,13 @@ data class FriendsSignIn(val code: String, val url: String, internal val deviceC
 
 /**
  * Reads Spotify's Friend Activity. Spotify has no official way for apps to do this, so it uses
- * Mystify's sign-in and Spotify's private feed. It's off unless the user turns it on, and its
+ * Mystify's approach: signing in as Spotify's desktop app to read Spotify's private feed. It's off unless the user turns it on, and its
  * login is kept apart from the official one that the rest of the app uses.
  */
 class FriendsClient(private val prefs: Prefs) {
 
     private companion object {
-        /** The app id built into Mystify. */
+        /** The id of Spotify's own desktop app, as used by Mystify: Spotify calls this sign-in "Spotify for Desktop". */
         const val CLIENT_ID = "65b708073fc0480ea92a077233ca87bd"
         const val SCOPES = "user-read-private user-follow-read"
         const val FEED = "https://spclient.wg.spotify.com/presence-view/v1/buddylist"

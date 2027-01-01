@@ -21,8 +21,8 @@ The full MIT licence text from that commit is in `licenses/PixelPlayer-LICENSE.t
 ## Mystify
 
 Friend activity (`app/src/main/java/dev/vibe/pixelspot/data/FriendsClient.kt`) is ported from **mystify-core**, part of
-**Mystify** (https://github.com/Angelydapeely56/Mystify): its sign-in flow, built-in app id, feed address and feed
-format. Mystify is under the MIT licence, and the full text is in `licenses/Mystify-LICENSE.txt`. None of its
+**Mystify** (https://github.com/Angelydapeely56/Mystify): its sign-in flow, feed address and feed format. Like
+Mystify, it signs in with the id of Spotify's own desktop app. Mystify is under the MIT licence, and the full text is in `licenses/Mystify-LICENSE.txt`. None of its
 playback, decryption or download code is used here.
 
 ## Spotify App Remote SDK

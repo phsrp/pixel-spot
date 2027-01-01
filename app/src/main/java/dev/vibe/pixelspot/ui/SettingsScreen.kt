@@ -151,7 +151,8 @@ fun SettingsScreen(
                 if (!v) onFriendsOff()
             }
             Text(
-                "Unofficial: Spotify doesn't offer this to apps, so it breaks Spotify's terms. It could stop working at any time, " +
+                "Unofficial: Spotify doesn't offer this to apps, so Pixel Spot signs in as Spotify's desktop app. That breaks Spotify's terms. " +
+                    "It could stop working at any time, " +
                     "and Spotify could restrict your account for using it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

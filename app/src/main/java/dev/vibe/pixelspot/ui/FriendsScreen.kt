@@ -70,7 +70,11 @@ private fun SignInCard(code: String?, onSignIn: () -> Unit) {
     ) {
         Column(Modifier.padding(20.dp)) {
             if (code == null) {
-                Text("This needs its own Spotify sign-in, separate from the one you already did.", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "This needs its own sign-in. Spotify will call it \"Spotify for Desktop\", because Pixel Spot uses the desktop " +
+                        "app's identity to see your friends. Only approve it if you're happy with that.",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
             } else {
                 Text("Approve this code on Spotify's page:", style = MaterialTheme.typography.bodyLarge)
                 Text(code, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, fontFamily = GoogleSansRounded)
