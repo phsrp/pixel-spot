@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -92,7 +93,7 @@ class ListActions(
 )
 
 @Composable
-private fun ScreenHeader(title: String, trailing: @Composable () -> Unit = {}) {
+internal fun ScreenHeader(title: String, trailing: @Composable () -> Unit = {}) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -337,6 +338,7 @@ fun CollectionScreen(
     onPlay: (Int) -> Unit,
     onShuffle: () -> Unit,
     onLoadMore: () -> Unit,
+    onDownload: () -> Unit,
 ) {
     val listState = rememberLazyListState()
     val nearEnd by remember {
@@ -389,6 +391,9 @@ fun CollectionScreen(
                         Icon(Icons.Rounded.Shuffle, null)
                         Spacer(Modifier.width(8.dp))
                         Text("Shuffle")
+                    }
+                    FilledTonalIconButton(onClick = onDownload, enabled = c.contextUri != null, modifier = Modifier.size(56.dp)) {
+                        Icon(Icons.Rounded.Download, "Download in Spotify")
                     }
                 }
                 Spacer(Modifier.height(12.dp))

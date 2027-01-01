@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -35,16 +36,24 @@ class SpotifyAuth(private val prefs: Prefs) {
             "user-read-recently-played",
             "user-top-read",
             "app-remote-control",
+            // Playing inside Pixel Spot; Spotify's web player asks for both.
+            "streaming",
+            "user-read-email",
         )
-    }
 
-    private val refreshLock = Mutex()
+        /** Shared, because two refreshes at once could each throw away the other's new token. */
+        private val refreshLock = Mutex()
+    }
 
     val isLoggedIn: Boolean get() = prefs.refreshToken != null
 
     /** False when the login happened before this app asked for permission to edit playlists. */
     val canEditPlaylists: Boolean
         get() = prefs.grantedScopes?.split(' ')?.contains("playlist-modify-private") ?: true
+
+    /** False when the login happened before this app could play music itself. */
+    val canPlayInApp: Boolean
+        get() = prefs.grantedScopes?.split(' ')?.contains("streaming") == true
 
     /** Builds the Spotify login page address and remembers the PKCE secret for later. */
     fun buildLoginUri(clientId: String): Uri {
@@ -90,13 +99,16 @@ class SpotifyAuth(private val prefs: Prefs) {
         prefs.pkceState = null
     }
 
-    /** Returns a working access token, refreshing it first if it's about to expire. */
+    /**
+     * Returns a working access token, refreshing it first if it's about to expire.
+     * Null means Spotify wants a new login; having no internet throws an IOException instead.
+     */
     suspend fun accessToken(): String? = refreshLock.withLock {
         val token = prefs.accessToken
         if (token != null && System.currentTimeMillis() < prefs.tokenExpiry - 60_000) return token
         val refresh = prefs.refreshToken ?: return null
         val clientId = prefs.clientId ?: return null
-        return runCatching {
+        return try {
             saveTokens(
                 postForm(
                     mapOf(
@@ -107,7 +119,11 @@ class SpotifyAuth(private val prefs: Prefs) {
                 )
             )
             prefs.accessToken
-        }.getOrNull()
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     fun logout() = prefs.clearTokens()
@@ -127,6 +143,8 @@ class SpotifyAuth(private val prefs: Prefs) {
         val conn = URL("https://accounts.spotify.com/api/token").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 15_000
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             conn.outputStream.use { it.write(body.toByteArray()) }

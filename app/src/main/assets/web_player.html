@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- Runs Spotify's official Web Playback SDK inside a hidden WebView. See WebPlayer.kt. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Pixel Spot</title></head>
+<body>
+<script>
+let player = null;
+let waitingForToken = [];
+
+// Called by the app with a fresh token. It's only ever handed to this page, not to frames inside it.
+function giveToken(token) {
+  const waiting = waitingForToken;
+  waitingForToken = [];
+  waiting.forEach(callback => callback(token));
+}
+
+function report(state) {
+  if (!state) return PixelSpot.onState("");
+  const track = state.track_window.current_track;
+  if (!track) return PixelSpot.onState("");
+  PixelSpot.onState(JSON.stringify({
+    uri: (track.linked_from && track.linked_from.uri) || track.uri,
+    name: track.name,
+    artists: track.artists.map(a => a.name).join(", "),
+    album: track.album.name,
+    images: track.album.images,
+    duration: state.duration,
+    position: state.position,
+    paused: state.paused,
+    shuffle: state.shuffle,
+    repeat: state.repeat_mode,
+    canSeek: !(state.disallows && state.disallows.seeking),
+  }));
+}
+
+window.onSpotifyWebPlaybackSDKReady = () => {
+  player = new Spotify.Player({
+    name: "Pixel Spot",
+    volume: 1,
+    getOAuthToken: callback => { waitingForToken.push(callback); PixelSpot.needToken(); },
+  });
+  player.addListener("ready", ({ device_id }) => PixelSpot.onReady(device_id));
+  player.addListener("not_ready", () => PixelSpot.onNotReady());
+  player.addListener("player_state_changed", report);
+  for (const kind of ["initialization_error", "authentication_error", "account_error", "playback_error", "autoplay_failed"])
+    player.addListener(kind, e => PixelSpot.onProblem(kind, (e && e.message) || ""));
+  player.connect().then(ok => { if (!ok) PixelSpot.onProblem("connect", ""); });
+};
+</script>
+<script src="https://sdk.scdn.co/spotify-player.js" onerror="PixelSpot.onProblem('load', '')"></script>
+</body>
+</html>

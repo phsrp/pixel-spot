@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -57,8 +58,10 @@ class ApiException(val code: Int, message: String) : Exception(message)
 /**
  * Spotify Web API calls, using the endpoint names after Spotify's February 2026 changes
  * (playlist "tracks" became "items", and the track inside each entry is under "item").
+ *
+ * With an [offline] store, library pages are kept on the phone and reused without internet.
  */
-class SpotifyApi(private val auth: SpotifyAuth) {
+class SpotifyApi(private val auth: SpotifyAuth, private val offline: OfflineStore? = null) {
 
     suspend fun me(): Me {
         val j = get("/me")
@@ -103,10 +106,10 @@ class SpotifyApi(private val auth: SpotifyAuth) {
         var offset = 0
         do {
             val j = try {
-                get("/playlists/$id/items?limit=50&offset=$offset&fields=items(item(uri),track(uri)),next")
+                get("/playlists/$id/items?limit=50&offset=$offset&fields=items(item(uri),track(uri)),next", keep = false)
             } catch (e: ApiException) {
                 if (e.code != 400) throw e
-                get("/playlists/$id/items?limit=50&offset=$offset") // in case Spotify rejects the field filter
+                get("/playlists/$id/items?limit=50&offset=$offset", keep = false) // in case Spotify rejects the field filter
             }
             j.optJSONArray("items").objects().forEach { entry ->
                 (entry.optJSONObject("item") ?: entry.optJSONObject("track"))?.optString("uri")
@@ -119,12 +122,12 @@ class SpotifyApi(private val auth: SpotifyAuth) {
 
     /** Adds a song to the end of a playlist you own or collaborate on. */
     suspend fun addToPlaylist(playlistId: String, trackUri: String) {
-        request("POST", "/playlists/$playlistId/items", JSONObject().put("uris", JSONArray().put(trackUri)))
+        send("POST", "/playlists/$playlistId/items", JSONObject().put("uris", JSONArray().put(trackUri)))
     }
 
     /** What's playing and what's next in the Spotify app. */
     suspend fun queue(): QueueData {
-        val j = get("/me/player/queue")
+        val j = get("/me/player/queue", keep = false)
         return QueueData(
             current = j.optJSONObject("currently_playing")?.toTrack(),
             items = j.optJSONArray("queue").objects().mapNotNull { it.toTrack() },
@@ -142,12 +145,48 @@ class SpotifyApi(private val auth: SpotifyAuth) {
     /** Search returns at most 10 results per type since February 2026. */
     suspend fun search(query: String): SearchResults {
         val q = URLEncoder.encode(query, "UTF-8")
-        val j = get("/search?q=$q&type=track,album,playlist&limit=10")
+        val j = get("/search?q=$q&type=track,album,playlist&limit=10", keep = false)
         return SearchResults(
             tracks = j.optJSONObject("tracks")?.optJSONArray("items").objects().mapNotNull { it.toTrack() },
             albums = j.optJSONObject("albums")?.optJSONArray("items").objects().mapNotNull { it.toAlbum() },
             playlists = j.optJSONObject("playlists")?.optJSONArray("items").objects().mapNotNull { it.toPlaylist() },
         )
+    }
+
+    // --- Playing inside Pixel Spot ---
+
+    /** Starts a playlist or album ([contextUri]) or a list of songs ([uris]) on a player. */
+    suspend fun play(
+        deviceId: String,
+        contextUri: String? = null,
+        uris: List<String>? = null,
+        offsetUri: String? = null,
+        offsetPosition: Int? = null,
+    ) {
+        val body = JSONObject()
+        contextUri?.let { body.put("context_uri", it) }
+        uris?.let { body.put("uris", JSONArray(it)) }
+        when {
+            offsetUri != null -> body.put("offset", JSONObject().put("uri", offsetUri))
+            offsetPosition != null -> body.put("offset", JSONObject().put("position", offsetPosition))
+        }
+        send("PUT", "/me/player/play?device_id=$deviceId", body)
+    }
+
+    suspend fun setShuffle(deviceId: String, on: Boolean) { send("PUT", "/me/player/shuffle?state=$on&device_id=$deviceId") }
+
+    /** [mode] is "off", "context" (the whole playlist) or "track". */
+    suspend fun setRepeat(deviceId: String, mode: String) { send("PUT", "/me/player/repeat?state=$mode&device_id=$deviceId") }
+
+    suspend fun addToQueue(deviceId: String, uri: String) {
+        send("POST", "/me/player/queue?uri=${URLEncoder.encode(uri, "UTF-8")}&device_id=$deviceId")
+    }
+
+    suspend fun isSaved(uri: String): Boolean =
+        JSONArray(send("GET", "/me/library/contains?uris=${URLEncoder.encode(uri, "UTF-8")}")).optBoolean(0)
+
+    suspend fun setSaved(uri: String, saved: Boolean) {
+        send(if (saved) "PUT" else "DELETE", "/me/library?uris=${URLEncoder.encode(uri, "UTF-8")}")
     }
 
     // --- JSON helpers ---
@@ -207,19 +246,32 @@ class SpotifyApi(private val auth: SpotifyAuth) {
     private fun JSONArray?.firstImage(): String? =
         objects().firstOrNull()?.optString("url")?.takeIf { it.isNotBlank() }
 
-    private suspend fun get(path: String): JSONObject = request("GET", path, null)
+    private suspend fun get(path: String, keep: Boolean = true): JSONObject {
+        val store = offline.takeIf { keep }
+        val text = try {
+            send("GET", path).also { store?.save(path, it) }
+        } catch (e: IOException) {
+            store?.load(path) ?: throw e
+        }
+        return if (text.isBlank()) JSONObject() else JSONObject(text)
+    }
 
-    private suspend fun request(method: String, path: String, body: JSONObject?): JSONObject {
+    /** Returns Spotify's answer as it came: player commands can answer with text that isn't JSON. */
+    private suspend fun send(method: String, path: String, body: JSONObject? = null): String {
         val token = auth.accessToken() ?: throw ApiException(401, "Not logged in")
         return withContext(Dispatchers.IO) {
             val conn = URL("https://api.spotify.com/v1$path").openConnection() as HttpURLConnection
             try {
                 conn.requestMethod = method
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 15_000
                 conn.setRequestProperty("Authorization", "Bearer $token")
                 if (body != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "application/json")
                     conn.outputStream.use { it.write(body.toString().toByteArray()) }
+                } else if (method != "GET") {
+                    conn.setRequestProperty("Content-Length", "0")
                 }
                 val code = conn.responseCode
                 val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
@@ -228,7 +280,7 @@ class SpotifyApi(private val auth: SpotifyAuth) {
                     val msg = runCatching { JSONObject(text).getJSONObject("error").optString("message") }.getOrNull()
                     throw ApiException(code, msg?.takeIf { it.isNotBlank() } ?: "Spotify error $code")
                 }
-                if (text.isBlank()) JSONObject() else JSONObject(text)
+                text
             } finally {
                 conn.disconnect()
             }

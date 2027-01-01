@@ -88,8 +88,13 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
     val needsPlaylistPermission by vm.needsPlaylistPermission.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    // Connect to the Spotify app as soon as we're logged in (e.g. right after the login page).
+    val needsPlayPermission by vm.needsPlayPermission.collectAsStateWithLifecycle()
+    val inApp by vm.player.inApp.collectAsStateWithLifecycle()
+    fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+
+    // Get the player ready as soon as we're logged in (e.g. right after the login page).
     LaunchedEffect(Unit) { vm.connectPlayer(context) }
+    LaunchedEffect(Unit) { vm.player.problems.collect { toast(it) } }
 
     val actions = ListActions(
         currentUri = np?.trackUri,
@@ -128,6 +133,11 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                         onPlay = { i -> vm.playCollection(col, i) },
                         onShuffle = { vm.shuffleCollection(col) },
                         onLoadMore = { vm.loadMore() },
+                        onDownload = {
+                            vm.saveListForOffline()
+                            if (openInSpotify(context, col.contextUri)) toast("Tap the download arrow in Spotify to keep this offline.")
+                            else toast("Install the Spotify app to download music.")
+                        },
                     )
                 }
             } else when (currentTab) {
@@ -144,12 +154,25 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                     val lib by vm.library.collectAsStateWithLifecycle()
                     LibraryScreen(lib, actions, onMovePlaylist = vm::movePlaylist)
                 }
+                Tab.FRIENDS -> {
+                    val friends by vm.friends.collectAsStateWithLifecycle()
+                    FriendsScreen(
+                        friends,
+                        onSignIn = { vm.signInToFriends { openPage(context, it) } },
+                        onRefresh = vm::refreshFriends,
+                        onPlay = { if (it.trackUri.isNotBlank()) vm.player.play(it.trackUri) },
+                    )
+                }
                 Tab.SETTINGS -> SettingsScreen(
                     settings = settings,
                     status = status,
                     userName = me?.name,
+                    inApp = inApp,
+                    needsPlayPermission = needsPlayPermission,
+                    onAllowPlaying = { vm.prefs.clientId?.let(onLogin) },
                     onChange = vm::updateSettings,
-                    onReconnect = { vm.player.disconnect(); vm.connectPlayer(context) },
+                    onReconnect = { vm.reconnectPlayer(context) },
+                    onFriendsOff = vm::signOutOfFriends,
                     onLogout = vm::logout,
                     appVersion = vm.updater.currentVersion,
                     onCheckForUpdates = {
@@ -194,7 +217,10 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                 }
                 Spacer(Modifier.height(4.dp))
             } else if (status !is RemoteStatus.Connected && status !is RemoteStatus.Disconnected) {
-                StatusPill(status, onRetry = { vm.player.disconnect(); vm.connectPlayer(context) })
+                StatusPill(status, onRetry = { vm.reconnectPlayer(context) })
+                Spacer(Modifier.height(4.dp))
+            } else if (settings.playInApp && needsPlayPermission) {
+                Pill("New: Pixel Spot can play music itself. Tap to allow it on Spotify's login page.") { vm.prefs.clientId?.let(onLogin) }
                 Spacer(Modifier.height(4.dp))
             }
             Surface(
@@ -213,6 +239,9 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                     NavItem(tab, Tab.HOME, "Home", R.drawable.rounded_home_24, R.drawable.round_home_24, vm::selectTab, details.isEmpty())
                     NavItem(tab, Tab.SEARCH, "Search", R.drawable.rounded_search_24, R.drawable.rounded_search_24, vm::selectTab, details.isEmpty())
                     NavItem(tab, Tab.LIBRARY, "Library", R.drawable.rounded_library_music_24, R.drawable.round_library_music_24, vm::selectTab, details.isEmpty())
+                    if (settings.showFriends) {
+                        NavItem(tab, Tab.FRIENDS, "Friends", R.drawable.rounded_person_24, R.drawable.rounded_person_24, vm::selectTab, details.isEmpty())
+                    }
                     NavItem(tab, Tab.SETTINGS, "Settings", R.drawable.rounded_settings_24, R.drawable.rounded_settings_24, vm::selectTab, details.isEmpty())
                 }
             }
@@ -304,12 +333,34 @@ private fun StatusPill(status: RemoteStatus, onRetry: () -> Unit) {
         is RemoteStatus.Failed -> status.message + "  Tap to retry."
         else -> ""
     }
+    Pill(text, onRetry.takeIf { status is RemoteStatus.Failed })
+}
+
+/** Opens a playlist, album or Liked Songs in the Spotify app. False if it isn't installed. */
+private fun openInSpotify(context: android.content.Context, uri: String?): Boolean {
+    val target = when {
+        uri == null -> "spotify:"
+        uri.endsWith(":collection") -> "spotify:collection:tracks"
+        else -> uri
+    }
+    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(target))
+        .setPackage("com.spotify.music")
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    return runCatching { context.startActivity(intent) }.isSuccess
+}
+
+private fun openPage(context: android.content.Context, page: android.net.Uri) {
+    runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(context, page) }
+}
+
+@Composable
+private fun Pill(text: String, onClick: (() -> Unit)?) {
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.tertiaryContainer,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = status is RemoteStatus.Failed, onClick = onRetry),
+            .clickable(enabled = onClick != null) { onClick?.invoke() },
     ) {
         Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
     }

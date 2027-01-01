@@ -72,7 +72,7 @@ import dev.vibe.pixelspot.data.Prefs
 import dev.vibe.pixelspot.data.ThemeMode
 import dev.vibe.pixelspot.pixelplay.ui.theme.GoogleSansRounded
 import dev.vibe.pixelspot.player.NowPlaying
-import dev.vibe.pixelspot.player.RemotePlayer
+import dev.vibe.pixelspot.player.PixelPlayer
 import dev.vibe.pixelspot.player.RemoteStatus
 import dev.vibe.pixelspot.ui.PixelSpotTheme
 import kotlinx.coroutines.delay
@@ -101,7 +101,7 @@ class LockPlayerActivity : ComponentActivity() {
     private var answerTimeout: Job? = null
 
     private lateinit var prefs: Prefs
-    private lateinit var player: RemotePlayer
+    private lateinit var player: PixelPlayer
 
     // Unlocking the phone (fingerprint, PIN...) should take you to your phone, not to this screen.
     private val unlocked = object : BroadcastReceiver() {
@@ -113,7 +113,7 @@ class LockPlayerActivity : ComponentActivity() {
         setShowWhenLocked(true)
         enableEdgeToEdge()
         prefs = Prefs(this)
-        player = RemotePlayer(applicationContext)
+        player = PixelPlayer(applicationContext, followsPlayback = true)
         getSystemService(NotificationManager::class.java).cancel(LockScreenService.ID_SHOW)
 
         val keepOn = prefs.settings.value.lockScreenKeepOn
@@ -235,6 +235,7 @@ class LockPlayerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         isVisible = false
+        player.close()
         runCatching { unregisterReceiver(unlocked) }
         super.onDestroy()
     }

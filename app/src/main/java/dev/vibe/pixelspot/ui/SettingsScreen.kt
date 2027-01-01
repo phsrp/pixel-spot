@@ -72,8 +72,12 @@ fun SettingsScreen(
     settings: UiSettings,
     status: RemoteStatus,
     userName: String?,
+    inApp: Boolean,
+    needsPlayPermission: Boolean,
+    onAllowPlaying: () -> Unit,
     onChange: ((UiSettings) -> UiSettings) -> Unit,
     onReconnect: () -> Unit,
+    onFriendsOff: () -> Unit,
     onLogout: () -> Unit,
     appVersion: String,
     onCheckForUpdates: () -> Unit,
@@ -123,15 +127,40 @@ fun SettingsScreen(
         }
 
         Group("Player") {
+            SwitchRow(
+                "Play music in Pixel Spot",
+                "Off: the Spotify app plays it. Local files and offline music always play through Spotify",
+                settings.playInApp,
+            ) { v ->
+                onChange { it.copy(playInApp = v) }
+                onReconnect()
+            }
+            if (settings.playInApp && needsPlayPermission) {
+                Text("Spotify needs your OK first. You'll see its login page once more.", style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = onAllowPlaying) { Text("Allow playing music") }
+            }
             SwitchRow("Wavy progress bar", "The seek bar waves while music plays", settings.wavyProgress) { v -> onChange { it.copy(wavyProgress = v) } }
             SwitchRow("Rounded font", "PixelPlayer's Google Sans Flex (rounded)", settings.roundedFont) { v -> onChange { it.copy(roundedFont = v) } }
         }
 
         LockScreenGroup(settings, onChange)
 
+        Group("Friends") {
+            SwitchRow("Friend activity", "Adds a tab that shows what your Spotify friends are playing", settings.showFriends) { v ->
+                onChange { it.copy(showFriends = v) }
+                if (!v) onFriendsOff()
+            }
+            Text(
+                "Unofficial: Spotify doesn't offer this to apps, so it breaks Spotify's terms. It could stop working at any time, " +
+                    "and Spotify could restrict your account for using it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
         Group("Spotify") {
             val statusText = when (status) {
-                RemoteStatus.Connected -> "Connected to the Spotify app"
+                RemoteStatus.Connected -> if (inApp) "Music plays in Pixel Spot" else "Connected to the Spotify app"
                 RemoteStatus.Connecting -> "Connecting…"
                 RemoteStatus.Disconnected -> "Not connected"
                 RemoteStatus.SpotifyNotInstalled -> "The Spotify app isn't installed"
@@ -154,9 +183,10 @@ fun SettingsScreen(
 
         Group("About") {
             Text(
-                "Pixel Spot controls the official Spotify app, which does the playing. Lyrics, Spotify-made playlists' song lists " +
-                    "and recommendations aren't available to apps like this one.\n\n" +
-                    "Interface pieces adapted from PixelPlayer by theovilardo (MIT licence, version from before May 2026).",
+                "Pixel Spot plays music with Spotify's official web player, or through the Spotify app when you're offline. " +
+                    "Lyrics, Spotify-made playlists' song lists and recommendations aren't available to apps like this one.\n\n" +
+                    "Interface pieces adapted from PixelPlayer by theovilardo (MIT licence, version from before May 2026). " +
+                    "Friend activity based on mystify-core from Mystify (MIT licence).",
                 style = MaterialTheme.typography.bodyMedium,
             )
         }

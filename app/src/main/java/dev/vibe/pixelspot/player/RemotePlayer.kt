@@ -23,7 +23,7 @@ sealed interface RemoteStatus {
     data class Failed(val message: String) : RemoteStatus
 }
 
-/** What's playing right now, as reported by the Spotify app. */
+/** What's playing right now. */
 data class NowPlaying(
     val trackUri: String,
     val title: String,
@@ -38,7 +38,7 @@ data class NowPlaying(
     /** 0 = off, 1 = repeat one, 2 = repeat all. */
     val repeatMode: Int,
     val canSeek: Boolean,
-    val imageUri: ImageUri?,
+    val imageUri: ImageUri? = null,
 ) {
     fun livePosition(): Long =
         if (isPaused) positionMs
@@ -163,7 +163,14 @@ class RemotePlayer(private val context: Context) {
         }
     }
 
+    fun playShuffled(contextUri: String) {
+        play(contextUri)
+        if (_nowPlaying.value?.isShuffling != true) toggleShuffle()
+    }
+
     fun queue(uri: String) { remote?.playerApi?.queue(uri) }
+
+    fun pause() { remote?.playerApi?.pause() }
 
     fun togglePlay() {
         val api = remote?.playerApi ?: return

@@ -18,11 +18,23 @@ The full MIT licence text from that commit is in `licenses/PixelPlayer-LICENSE.t
 > documentation files (the "Software"), to deal in the Software without restriction […]. The above copyright
 > notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
+## Mystify
+
+Friend activity (`app/src/main/java/dev/vibe/pixelspot/data/FriendsClient.kt`) is ported from **mystify-core**, part of
+**Mystify** (https://github.com/Angelydapeely56/Mystify): its sign-in flow, built-in app id, feed address and feed
+format. Mystify is under the MIT licence, and the full text is in `licenses/Mystify-LICENSE.txt`. None of its
+playback, decryption or download code is used here.
+
 ## Spotify App Remote SDK
 
 `app/libs/spotify-app-remote-release-0.8.0.aar` is Spotify's official SDK, from
 https://github.com/spotify/android-sdk/releases, under the Apache License 2.0
 (`licenses/Spotify-Android-SDK-LICENSE.txt`). Use is subject to the Spotify Developer Terms.
+
+## Spotify Web Playback SDK
+
+Music inside the app is played by Spotify's official Web Playback SDK, loaded from Spotify when the app runs and not
+included in this repository. Use is subject to the Spotify Developer Terms.
 
 ## Reorderable
 

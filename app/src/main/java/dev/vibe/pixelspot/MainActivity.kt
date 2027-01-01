@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // Spotify recommends letting go of the connection while the app isn't visible.
-        if (!isChangingConfigurations) vm.player.disconnect()
+        if (!isChangingConfigurations) vm.letGoOfPlayer()
     }
 
     private fun handleIntent(intent: Intent?) {

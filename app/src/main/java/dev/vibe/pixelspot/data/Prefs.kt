@@ -35,6 +35,10 @@ data class UiSettings(
     val lockScreenPlayer: Boolean = false,
     /** Also show that player when the screen turns off, kept on and dimmed like an always-on display. */
     val lockScreenKeepOn: Boolean = false,
+    /** Play music inside Pixel Spot when online, instead of through the Spotify app. */
+    val playInApp: Boolean = true,
+    /** Show the Friends tab, which uses an unofficial Spotify feed. */
+    val showFriends: Boolean = false,
 )
 
 /** Small wrapper around SharedPreferences for settings and login tokens. */
@@ -57,6 +61,8 @@ class Prefs(context: Context) {
             .putBoolean("roundedFont", s.roundedFont)
             .putBoolean("lockScreenPlayer", s.lockScreenPlayer)
             .putBoolean("lockScreenKeepOn", s.lockScreenKeepOn)
+            .putBoolean("playInApp", s.playInApp)
+            .putBoolean("showFriends", s.showFriends)
             .apply()
         _settings.value = s
     }
@@ -74,6 +80,8 @@ class Prefs(context: Context) {
             roundedFont = sp.getBoolean("roundedFont", d.roundedFont),
             lockScreenPlayer = sp.getBoolean("lockScreenPlayer", d.lockScreenPlayer),
             lockScreenKeepOn = sp.getBoolean("lockScreenKeepOn", d.lockScreenKeepOn),
+            playInApp = sp.getBoolean("playInApp", d.playInApp),
+            showFriends = sp.getBoolean("showFriends", d.showFriends),
         )
     }
 
@@ -98,6 +106,23 @@ class Prefs(context: Context) {
     var tokenExpiry: Long
         get() = sp.getLong("tokenExpiry", 0)
         set(v) = sp.edit().putLong("tokenExpiry", v).apply()
+
+    /** The separate sign-in for Friend Activity. */
+    var friendsToken: String?
+        get() = sp.getString("friendsToken", null)
+        set(v) = sp.edit().putString("friendsToken", v).apply()
+
+    var friendsRefreshToken: String?
+        get() = sp.getString("friendsRefreshToken", null)
+        set(v) = sp.edit().putString("friendsRefreshToken", v).apply()
+
+    var friendsTokenExpiry: Long
+        get() = sp.getLong("friendsTokenExpiry", 0)
+        set(v) = sp.edit().putLong("friendsTokenExpiry", v).apply()
+
+    fun clearFriendsLogin() {
+        sp.edit().remove("friendsToken").remove("friendsRefreshToken").remove("friendsTokenExpiry").apply()
+    }
 
     /** PKCE secret kept between opening the login page and getting the redirect back. */
     var pkceVerifier: String?

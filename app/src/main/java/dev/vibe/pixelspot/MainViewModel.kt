@@ -6,7 +6,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.vibe.pixelspot.data.AlbumItem
 import dev.vibe.pixelspot.data.ApiException
+import dev.vibe.pixelspot.data.Friend
+import dev.vibe.pixelspot.data.FriendsClient
+import dev.vibe.pixelspot.data.FriendsSignIn
 import dev.vibe.pixelspot.data.Me
+import dev.vibe.pixelspot.data.OfflineStore
 import dev.vibe.pixelspot.data.PlaylistItem
 import dev.vibe.pixelspot.data.Prefs
 import dev.vibe.pixelspot.data.SearchResults
@@ -14,7 +18,7 @@ import dev.vibe.pixelspot.data.SpotifyApi
 import dev.vibe.pixelspot.data.SpotifyAuth
 import dev.vibe.pixelspot.data.TrackItem
 import dev.vibe.pixelspot.data.UiSettings
-import dev.vibe.pixelspot.player.RemotePlayer
+import dev.vibe.pixelspot.player.PixelPlayer
 import dev.vibe.pixelspot.update.AppUpdate
 import dev.vibe.pixelspot.update.AppUpdater
 import kotlinx.coroutines.Job
@@ -32,7 +36,7 @@ sealed interface Detail {
     data object Liked : Detail
 }
 
-enum class Tab { HOME, SEARCH, LIBRARY, SETTINGS }
+enum class Tab { HOME, SEARCH, LIBRARY, FRIENDS, SETTINGS }
 
 /** A list of tracks plus where to play them from. */
 data class Collection(
@@ -44,6 +48,8 @@ data class Collection(
     val total: Int = 0,
     val loading: Boolean = true,
     val canLoadMore: Boolean = false,
+    /** Where the next page starts; not the number of songs shown, as some entries get skipped. */
+    val nextOffset: Int = PAGE_SIZE,
     /** Shown instead of tracks, e.g. when Spotify won't reveal a playlist's songs. */
     val notice: String? = null,
 )
@@ -63,6 +69,7 @@ data class LibraryData(
     val loading: Boolean = true,
 )
 
+private const val PAGE_SIZE = 50
 private const val UPDATE_INTERVAL_MS = 2 * 60 * 60 * 1000L
 
 data class QueueState(
@@ -72,11 +79,21 @@ data class QueueState(
     val error: String? = null,
 )
 
+data class FriendsState(
+    val signedIn: Boolean,
+    /** The code to approve on Spotify's website, while signing in. */
+    val code: String? = null,
+    val friends: List<Friend> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     val auth = SpotifyAuth(prefs)
-    private val api = SpotifyApi(auth)
-    val player = RemotePlayer(app)
+    private val offline = OfflineStore(app)
+    private val api = SpotifyApi(auth, offline)
+    val player = PixelPlayer(app)
     val updater = AppUpdater(app)
 
     val settings: StateFlow<UiSettings> = prefs.settings
@@ -137,7 +154,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess {
                     _loginError.value = null
                     _needsPlaylistPermission.value = !auth.canEditPlaylists
+                    _needsPlayPermission.value = !auth.canPlayInApp
                     _loggedIn.value = true
+                    playerContext?.let(::reconnectPlayer)
                     loadEverything()
                 }
                 .onFailure { _loginError.value = it.message }
@@ -145,8 +164,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun logout() {
-        player.disconnect()
+        player.stop()
         auth.logout()
+        offline.clear()
+        signOutOfFriends()
         _loggedIn.value = false
         _home.value = HomeData()
         _library.value = LibraryData()
@@ -154,13 +175,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _tab.value = Tab.HOME
     }
 
+    /** True until the user has allowed Pixel Spot to play music itself. */
+    private val _needsPlayPermission = MutableStateFlow(!auth.canPlayInApp)
+    val needsPlayPermission = _needsPlayPermission.asStateFlow()
+
+    /** The visible screen, kept only while it's visible. */
+    private var playerContext: android.content.Context? = null
+
     fun connectPlayer(activity: android.content.Context) {
+        playerContext = activity
         val id = prefs.clientId ?: return
         if (_loggedIn.value) player.connect(activity, id)
     }
 
+    fun reconnectPlayer(activity: android.content.Context) {
+        val id = prefs.clientId ?: return
+        if (_loggedIn.value) player.reconnect(activity, id)
+    }
+
+    fun letGoOfPlayer() {
+        playerContext = null
+        player.disconnect()
+    }
+
     private fun loadEverything() {
-        viewModelScope.launch { runCatching { api.me() }.onSuccess { _me.value = it } }
+        viewModelScope.launch {
+            runCatching { api.me() }.onSuccess { _me.value = it }
+            // That call may have renewed the login, which also tells us what Spotify now allows.
+            val needed = !auth.canPlayInApp
+            if (_needsPlayPermission.value && !needed) playerContext?.let(::connectPlayer)
+            _needsPlayPermission.value = needed
+        }
         refreshHome()
         refreshLibrary()
     }
@@ -290,8 +335,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching {
                 when (detail) {
-                    is Detail.Playlist -> api.playlistTracks(detail.item.id, c.tracks.size)
-                    Detail.Liked -> api.likedSongs(c.tracks.size)
+                    is Detail.Playlist -> api.playlistTracks(detail.item.id, c.nextOffset)
+                    Detail.Liked -> api.likedSongs(c.nextOffset)
                     is Detail.Album -> null
                 }
             }.onSuccess { page ->
@@ -300,6 +345,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         tracks = cur.tracks + (page?.items ?: emptyList()),
                         loading = false,
                         canLoadMore = page?.hasMore == true,
+                        nextOffset = cur.nextOffset + PAGE_SIZE,
                     )
                 }
             }.onFailure { _collection.update { it?.copy(loading = false, canLoadMore = false) } }
@@ -325,14 +371,78 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playCollection(c: Collection, index: Int = 0) {
         val track = c.tracks.getOrNull(index)
-        if (c.contextUri != null) player.playInContext(c.contextUri, index, track?.uri)
+        if (c.contextUri != null) player.playInContext(c.contextUri, index, track?.uri, c.tracks.map { it.uri })
         else track?.let { player.play(it.uri) }
     }
 
     fun shuffleCollection(c: Collection) {
-        val uri = c.contextUri ?: return
-        player.play(uri)
-        if (player.nowPlaying.value?.isShuffling != true) player.toggleShuffle()
+        player.playShuffled(c.contextUri ?: return, c.tracks.map { it.uri })
+    }
+
+    /**
+     * Spotify keeps downloads to its own app, so the download button opens the page there. This
+     * saves the whole song list, so it can be browsed here and played through Spotify offline.
+     */
+    fun saveListForOffline() {
+        val detail = _details.value.lastOrNull() ?: return
+        viewModelScope.launch {
+            runCatching {
+                var offset = 0
+                do {
+                    val page = when (detail) {
+                        is Detail.Playlist -> api.playlistTracks(detail.item.id, offset)
+                        Detail.Liked -> api.likedSongs(offset)
+                        is Detail.Album -> return@launch // albums arrive in one piece
+                    }
+                    offset += PAGE_SIZE
+                } while (page.hasMore && offset < 10_000)
+            }
+        }
+    }
+
+    // --- Friends ---
+
+    private val friendsClient = FriendsClient(prefs)
+    private val _friends = MutableStateFlow(FriendsState(friendsClient.isSignedIn))
+    val friends = _friends.asStateFlow()
+    private var friendsSignIn: FriendsSignIn? = null
+    private var friendsJob: Job? = null
+
+    /** Starts the friends sign-in, or reopens its page if one is already waiting. */
+    fun signInToFriends(openPage: (Uri) -> Unit) {
+        friendsSignIn?.takeIf { friendsJob?.isActive == true }?.let { return openPage(Uri.parse(it.url)) }
+        friendsJob = viewModelScope.launch {
+            try {
+                val signIn = friendsClient.startSignIn().also { friendsSignIn = it }
+                _friends.value = FriendsState(signedIn = false, code = signIn.code)
+                openPage(Uri.parse(signIn.url))
+                friendsClient.finishSignIn(signIn)
+                _friends.value = FriendsState(signedIn = true, loading = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _friends.value = FriendsState(signedIn = false, error = friendly(e))
+            }
+        }
+    }
+
+    suspend fun refreshFriends() {
+        _friends.update { it.copy(loading = true) }
+        try {
+            val list = friendsClient.friends()
+            _friends.value = FriendsState(signedIn = true, friends = list)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _friends.update { it.copy(signedIn = friendsClient.isSignedIn, loading = false, error = friendly(e)) }
+        }
+    }
+
+    fun signOutOfFriends() {
+        friendsJob?.cancel()
+        friendsSignIn = null
+        friendsClient.signOut()
+        _friends.value = FriendsState(signedIn = false)
     }
 
     // --- App updates ---
@@ -435,6 +545,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        player.disconnect()
+        player.close()
     }
 }
