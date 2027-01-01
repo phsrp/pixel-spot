@@ -13,15 +13,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +67,16 @@ fun FriendsScreen(state: FriendsState, onSignIn: () -> Unit, onRefresh: suspend 
 
 @Composable
 private fun SignInCard(code: String?, onSignIn: () -> Unit) {
+    var explaining by remember { mutableStateOf(false) }
+    if (explaining) {
+        DesktopWarning(
+            onContinue = {
+                explaining = false
+                onSignIn()
+            },
+            onCancel = { explaining = false },
+        )
+    }
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -70,20 +86,36 @@ private fun SignInCard(code: String?, onSignIn: () -> Unit) {
     ) {
         Column(Modifier.padding(20.dp)) {
             if (code == null) {
-                Text(
-                    "This needs its own sign-in. Spotify will call it \"Spotify for Desktop\", because Pixel Spot uses the desktop " +
-                        "app's identity to see your friends. Only approve it if you're happy with that.",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                Text("This needs its own sign-in, separate from the one you already did.", style = MaterialTheme.typography.bodyLarge)
             } else {
                 Text("Approve this code on Spotify's page:", style = MaterialTheme.typography.bodyLarge)
                 Text(code, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, fontFamily = GoogleSansRounded)
-                Text("Then come back here. It can take a few seconds.", style = MaterialTheme.typography.bodyMedium)
+                Text("\"Spotify for Desktop\" on that page means Pixel Spot. Come back here after approving it.", style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.size(14.dp))
-            Button(onClick = onSignIn) { Text(if (code == null) "Sign in to see friends" else "Open the page again") }
+            Button(onClick = { if (code == null) explaining = true else onSignIn() }) { Text(if (code == null) "Sign in to see friends" else "Open the page again") }
         }
     }
+}
+
+/** Spotify's page names its own desktop app, so people need to know first that it's really this app. */
+@Composable
+private fun DesktopWarning(onContinue: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("\"Spotify for Desktop\" is Pixel Spot") },
+        text = {
+            Text(
+                "Spotify will ask you to connect to \"Spotify for Desktop\". That's really Pixel Spot, not Spotify's computer app.\n\n" +
+                    "Spotify doesn't offer your friends list to other apps, so Pixel Spot uses the desktop app's identity to read it. " +
+                    "This breaks Spotify's terms, and Spotify could restrict your account for it.\n\n" +
+                    "To undo it, turn off Friend activity in Settings. To cancel it on Spotify's side too, use \"Sign out everywhere\" " +
+                    "on your Spotify account page.",
+            )
+        },
+        confirmButton = { Button(onClick = onContinue) { Text("I understand") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

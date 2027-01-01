@@ -74,7 +74,7 @@ class AppUpdater(private val context: Context) {
             conn.readTimeout = 15_000
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("User-Agent", "PixelSpot/$currentVersion")
-            if (conn.responseCode == 404) return@withContext null // nothing released yet
+            if (conn.responseCode == 404) error("Pixel Spot's GitHub page is private, so the app can't see updates.")
             if (conn.responseCode !in 200..299) error("GitHub error ${conn.responseCode}")
             val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val assets = json.optJSONArray("assets") ?: return@withContext null

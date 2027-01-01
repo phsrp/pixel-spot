@@ -460,7 +460,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { updater.check(ignoreDismissed = true) }
                 .onSuccess { if (it == null) onResult("You're on the latest version.") }
-                .onFailure { onResult("Couldn't check for updates. Check your internet connection.") }
+                .onFailure { onResult(if (it is java.io.IOException) "Couldn't check for updates. Check your internet connection." else friendly(it)) }
         }
     }
 

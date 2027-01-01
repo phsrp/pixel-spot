@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
@@ -39,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,6 +59,7 @@ fun SetupScreen(savedClientId: String?, error: String?, onLogin: (String) -> Uni
     val context = LocalContext.current
     var clientId by rememberSaveable { mutableStateOf(savedClientId.orEmpty()) }
     val sha1 = remember { signingSha1(context) }
+    var acceptsRisk by rememberSaveable { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -72,9 +77,11 @@ fun SetupScreen(savedClientId: String?, error: String?, onLogin: (String) -> Uni
         )
         Text("Pixel Spot", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, fontFamily = GoogleSansRounded)
         Text(
-            "A PixelPlayer-style remote for Spotify. The Spotify app plays the music in the background; this app is the remote.",
+            "A PixelPlayer-style player for Spotify. It needs Spotify Premium.",
             style = MaterialTheme.typography.bodyLarge,
         )
+
+        RiskWarning(acceptsRisk) { acceptsRisk = it }
 
         Text("1. In your Spotify developer dashboard, open your app → Settings → Edit, and add:", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         CopyRow("Redirect URI", SpotifyAuth.REDIRECT_URI, context)
@@ -100,12 +107,51 @@ fun SetupScreen(savedClientId: String?, error: String?, onLogin: (String) -> Uni
 
         Button(
             onClick = { onLogin(clientId) },
-            enabled = clientId.length >= 20,
+            enabled = clientId.length >= 20 && acceptsRisk,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(58.dp),
         ) { Text("3. Log in with Spotify", style = MaterialTheme.typography.titleMedium) }
+        if (!acceptsRisk) {
+            Text("Tick the box in the red warning above to continue.", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error)
+        }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Has to be ticked before logging in, so nobody uses the app without knowing the risk. */
+@Composable
+private fun RiskWarning(accepted: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(28.dp), color = colors.errorContainer, contentColor = colors.onErrorContainer) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Your Spotify account could be banned", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                fontFamily = GoogleSansRounded)
+            Text(
+                "Pixel Spot is unofficial and isn't made by Spotify. Parts of it break Spotify's rules.\n\n" +
+                    "Friend activity is the main one: it signs in as Spotify's own desktop app to read your friends list. It's off " +
+                    "unless you turn it on in Settings.\n\n" +
+                    "Spotify could restrict or ban your account, including your Premium. Use Pixel Spot at your own risk.",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(accepted, role = Role.Checkbox, onValueChange = onChange),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = accepted,
+                    onCheckedChange = null,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = colors.error, checkmarkColor = colors.onError, uncheckedColor = colors.onErrorContainer,
+                    ),
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+                Text("I understand my account could be banned", Modifier.padding(start = 12.dp), fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 
