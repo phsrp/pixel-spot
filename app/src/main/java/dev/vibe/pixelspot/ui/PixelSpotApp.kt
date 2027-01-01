@@ -143,7 +143,8 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
             } else when (currentTab) {
                 Tab.HOME -> {
                     val home by vm.home.collectAsStateWithLifecycle()
-                    HomeScreen(me, home, actions, onRetry = { vm.refreshHome() }, onSettings = { vm.selectTab(Tab.SETTINGS) })
+                    val wrapped by vm.wrapped.collectAsStateWithLifecycle()
+                    HomeScreen(me, home, wrapped, actions, onRetry = { vm.refreshHome() }, onSettings = { vm.selectTab(Tab.SETTINGS) })
                 }
                 Tab.SEARCH -> {
                     val results by vm.search.collectAsStateWithLifecycle()
@@ -347,6 +348,18 @@ internal fun openInSpotify(context: android.content.Context, uri: String?): Bool
         .setPackage("com.spotify.music")
         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     return runCatching { context.startActivity(intent) }.isSuccess
+}
+
+/** Opens Wrapped in the Spotify app, or Spotify's Play Store page if it isn't installed. */
+internal fun openWrapped(context: android.content.Context, link: String) {
+    if (!openInSpotify(context, link)) openSpotifyInStore(context)
+}
+
+private fun openSpotifyInStore(context: android.content.Context) {
+    fun view(page: String) = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page))
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(view("market://details?id=com.spotify.music").setPackage("com.android.vending")) }
+        .onFailure { openPage(context, android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.spotify.music")) }
 }
 
 private fun openPage(context: android.content.Context, page: android.net.Uri) {

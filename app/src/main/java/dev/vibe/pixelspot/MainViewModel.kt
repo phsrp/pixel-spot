@@ -20,6 +20,8 @@ import dev.vibe.pixelspot.data.TrackItem
 import dev.vibe.pixelspot.data.UiSettings
 import dev.vibe.pixelspot.player.PixelPlayer
 import dev.vibe.pixelspot.update.AppUpdate
+import dev.vibe.pixelspot.data.Wrapped
+import dev.vibe.pixelspot.data.WrappedCheck
 import dev.vibe.pixelspot.update.AppUpdater
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -115,6 +117,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _home = MutableStateFlow(HomeData())
     val home = _home.asStateFlow()
+
+    /** Set only while Spotify Wrapped is out. */
+    private val _wrapped = MutableStateFlow<Wrapped?>(null)
+    val wrapped = _wrapped.asStateFlow()
 
     private val _library = MutableStateFlow(LibraryData())
     val library = _library.asStateFlow()
@@ -452,6 +458,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (System.currentTimeMillis() - lastUpdateCheck < UPDATE_INTERVAL_MS) return
         lastUpdateCheck = System.currentTimeMillis()
         viewModelScope.launch { runCatching { updater.check() } }
+        viewModelScope.launch { runCatching { WrappedCheck.fetch() }.onSuccess { _wrapped.value = it } }
     }
 
     /** The Settings button: always checks, and says what it found. */

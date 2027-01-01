@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -62,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +77,7 @@ import dev.vibe.pixelspot.data.Me
 import dev.vibe.pixelspot.data.PlaylistItem
 import dev.vibe.pixelspot.data.SearchResults
 import dev.vibe.pixelspot.data.TrackItem
+import dev.vibe.pixelspot.data.Wrapped
 import dev.vibe.pixelspot.pixelplay.presentation.components.SmartImage
 import dev.vibe.pixelspot.pixelplay.ui.theme.GoogleSansRounded
 import java.util.Calendar
@@ -115,7 +118,7 @@ internal fun ScreenHeader(title: String, trailing: @Composable () -> Unit = {}) 
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun HomeScreen(me: Me?, data: HomeData, actions: ListActions, onRetry: () -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(me: Me?, data: HomeData, wrapped: Wrapped?, actions: ListActions, onRetry: () -> Unit, onSettings: () -> Unit) {
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
             in 5..11 -> "Good morning"
@@ -137,6 +140,7 @@ fun HomeScreen(me: Me?, data: HomeData, actions: ListActions, onRetry: () -> Uni
                 )
             }
         }
+        if (wrapped != null) item { WrappedBanner(wrapped) }
         if (data.error != null) {
             item { Notice(data.error) }
             item { TextButton(onClick = onRetry, modifier = Modifier.padding(start = 12.dp)) { Text("Try again") } }
@@ -170,6 +174,41 @@ fun HomeScreen(me: Me?, data: HomeData, actions: ListActions, onRetry: () -> Uni
             item { SectionTitle("On repeat lately") }
             items(data.top, key = { "top" + it.uri }) { t ->
                 TrackRow(t, t.uri == actions.currentUri, actions.isPlaying, { actions.playTrack(t) }, { actions.queue(t) })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun WrappedBanner(wrapped: Wrapped) {
+    val context = LocalContext.current
+    val c = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(36.dp))
+            .background(Brush.linearGradient(listOf(c.tertiary, c.primary)))
+            .clickable { openWrapped(context, wrapped.link) },
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 44.dp, y = (-44).dp)
+                .size(190.dp)
+                .clip(MaterialShapes.Cookie9Sided.toShape())
+                .background(c.onPrimary.copy(alpha = 0.12f)),
+        )
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("${wrapped.year}", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black,
+                fontFamily = GoogleSansRounded, color = c.onPrimary)
+            Text("Your Spotify Wrapped is here", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                fontFamily = GoogleSansRounded, color = c.onPrimary)
+            Spacer(Modifier.height(8.dp))
+            Surface(shape = CircleShape, color = c.onPrimary, contentColor = c.primary) {
+                Text("Open in Spotify", Modifier.padding(horizontal = 20.dp, vertical = 10.dp), fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge)
             }
         }
     }
