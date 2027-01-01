@@ -402,7 +402,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Friends ---
 
-    private val friendsClient = FriendsClient(prefs)
+    private val friendsClient = FriendsClient(prefs, api)
     private val _friends = MutableStateFlow(FriendsState(friendsClient.isSignedIn))
     val friends = _friends.asStateFlow()
     private var friendsSignIn: FriendsSignIn? = null

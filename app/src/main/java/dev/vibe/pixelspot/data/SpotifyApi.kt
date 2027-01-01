@@ -100,6 +100,8 @@ class SpotifyApi(private val auth: SpotifyAuth, private val offline: OfflineStor
         return album to tracks
     }
 
+    suspend fun track(id: String): TrackItem? = get("/tracks/$id", keep = false).toTrack()
+
     /** Every song link in a playlist you own or collaborate on (used to avoid adding duplicates). */
     suspend fun playlistUris(id: String): Set<String> {
         val uris = mutableSetOf<String>()
