@@ -2,8 +2,7 @@
 
 # Pixel Spot
 
-A Material 3 Expressive remote for Spotify on Android  
-**Every line of it was written by AI.**
+Spotify remote for android, with lock screen player and more
 
 [![Download](https://img.shields.io/github/v/release/phsrp/pixel-spot?label=download&color=c4a7e7&style=for-the-badge)](https://github.com/phsrp/pixel-spot/releases/latest) ![Made with AI](https://img.shields.io/badge/made%20with-AI-ebbcba?style=for-the-badge) ![Android](https://img.shields.io/badge/platform-Android-31748f?style=for-the-badge)
 
@@ -23,7 +22,8 @@ A Material 3 Expressive remote for Spotify on Android
 ## Credits
 
 - Interface pieces adapted from [PixelPlayer](https://github.com/PixelPlayerHQ/PixelPlayer), from its last MIT-licensed version (commit `d51105d`)
-- [Spotify App Remote SDK](https://github.com/spotify/android-sdk) (Apache-2.0) and the [Spotify Web API](https://developer.spotify.com/documentation/web-api)
+- Friend activity based on mystify-core from [Mystify](https://github.com/Angelydapeely56/Mystify) (MIT)
+- Spotify's [Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk), [App Remote SDK](https://github.com/spotify/android-sdk) (Apache-2.0) and [Web API](https://developer.spotify.com/documentation/web-api)
 - [Google Sans Flex](https://github.com/google/fonts/tree/main/ofl/googlesansflex) font (SIL Open Font License)
 - [Kotlin](https://kotlinlang.org/) and [Jetpack Compose](https://developer.android.com/compose), with [Material 3 Expressive](https://m3.material.io/blog/building-with-m3-expressive) (Apache-2.0)
 - [Coil](https://github.com/coil-kt/coil) (Apache-2.0), [Reorderable](https://github.com/Calvin-LL/Reorderable) (Apache-2.0) and [smooth-corner-rect-android-compose](https://github.com/racra/smooth-corner-rect-android-compose)
