@@ -337,7 +337,7 @@ private fun StatusPill(status: RemoteStatus, onRetry: () -> Unit) {
 }
 
 /** Opens a playlist, album or Liked Songs in the Spotify app. False if it isn't installed. */
-private fun openInSpotify(context: android.content.Context, uri: String?): Boolean {
+internal fun openInSpotify(context: android.content.Context, uri: String?): Boolean {
     val target = when {
         uri == null -> "spotify:"
         uri.endsWith(":collection") -> "spotify:collection:tracks"

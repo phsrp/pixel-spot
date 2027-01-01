@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import dev.vibe.pixelspot.data.Prefs
 import dev.vibe.pixelspot.data.SpotifyAuth
+import dev.vibe.pixelspot.ui.openInSpotify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -136,8 +137,11 @@ class PixelPlayer(private val context: Context, private val followsPlayback: Boo
         clientId?.let { remote.connect(a, it) }
     }
 
-    /** Sends a "play this" to the right player, switching over first if needed. */
-    private fun start(uri: String?, inApp: WebPlayer.() -> Unit, spotify: RemotePlayer.() -> Unit) {
+    /**
+     * Sends a "play this" to the right player, switching over first if needed. If Spotify can't be
+     * controlled because the phone is offline, its [page] opens instead, so downloads are one tap away.
+     */
+    private fun start(uri: String?, page: String, inApp: WebPlayer.() -> Unit, spotify: RemotePlayer.() -> Unit) {
         val isLocal = uri?.startsWith("spotify:local:") == true
         if (prefersInApp() && !isLocal) {
             if (remote.nowPlaying.value?.isPaused == false) remote.pause()
@@ -145,23 +149,31 @@ class PixelPlayer(private val context: Context, private val followsPlayback: Boo
             web.inApp()
         } else {
             if (web.isPlaying) web.pause()
+            val offline = !context.isOnline()
+            if (offline && remote.status.value is RemoteStatus.Failed) {
+                _inApp.value = false
+                openInSpotify(context, page)
+                return
+            }
             useSpotify()
             scope.launch {
-                withTimeoutOrNull(10_000) { remote.status.first { it == RemoteStatus.Connected } } ?: return@launch
-                remote.spotify()
+                withTimeoutOrNull(10_000) {
+                    remote.status.first { it == RemoteStatus.Connected || (offline && it is RemoteStatus.Failed) }
+                }
+                if (remote.status.value == RemoteStatus.Connected) remote.spotify() else if (offline) openInSpotify(context, page)
             }
         }
     }
 
     // --- Commands ---
 
-    fun play(uri: String) = start(uri, { play(uri) }, { play(uri) })
+    fun play(uri: String) = start(uri, uri, { play(uri) }, { play(uri) })
 
     fun playInContext(contextUri: String, index: Int, trackUri: String?, uris: List<String>) =
-        start(trackUri, { playInContext(contextUri, index, trackUri, uris) }, { playInContext(contextUri, index, trackUri) })
+        start(trackUri, contextUri, { playInContext(contextUri, index, trackUri, uris) }, { playInContext(contextUri, index, trackUri) })
 
     fun playShuffled(contextUri: String, uris: List<String>) =
-        start(contextUri, { playShuffled(contextUri, uris) }, { playShuffled(contextUri) })
+        start(contextUri, contextUri, { playShuffled(contextUri, uris) }, { playShuffled(contextUri) })
 
     fun queue(uri: String) = if (_inApp.value) web.queue(uri) else remote.queue(uri)
     fun togglePlay() = if (_inApp.value) web.togglePlay() else remote.togglePlay()

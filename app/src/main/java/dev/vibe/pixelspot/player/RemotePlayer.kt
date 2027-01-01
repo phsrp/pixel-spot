@@ -2,6 +2,8 @@ package dev.vibe.pixelspot.player
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import com.spotify.android.appremote.api.ConnectionParams
 import com.spotify.android.appremote.api.Connector
@@ -105,6 +107,12 @@ class RemotePlayer(private val context: Context) {
                 _status.value = RemoteStatus.Failed(explain(error))
             }
         })
+        // Without internet, Spotify keeps other apps waiting until it's back online.
+        if (!context.isOnline()) Handler(Looper.getMainLooper()).postDelayed({
+            if (thisAttempt == attempt && _status.value == RemoteStatus.Connecting) {
+                _status.value = RemoteStatus.Failed("You're offline. Press play to open your downloads in Spotify.")
+            }
+        }, 5_000)
     }
 
     fun disconnect() {
