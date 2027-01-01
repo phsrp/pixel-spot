@@ -52,6 +52,8 @@ fun NamedPalette.scheme(dark: Boolean): ColorScheme = when (this) {
     NamedPalette.NORD -> if (dark) NordDark.toScheme(true) else NordLight.toScheme(false)
     NamedPalette.ATOM_ONE -> if (dark) OneDark.toScheme(true) else OneLight.toScheme(false)
     NamedPalette.ZINC -> if (dark) ZincDark.toScheme(true) else ZincLight.toScheme(false)
+    NamedPalette.LIQUID_GLASS, NamedPalette.AURORA, NamedPalette.BUBBLEGUM, NamedPalette.DAYLIGHT, NamedPalette.DUSK ->
+        glassLook()!!.toScheme()
 }
 
 private val RosePine = Palette(

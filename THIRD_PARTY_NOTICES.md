@@ -25,6 +25,14 @@ Friend activity (`app/src/main/java/dev/vibe/pixelspot/data/FriendsClient.kt`) i
 Mystify, it signs in with the id of Spotify's own desktop app. Mystify is under the MIT licence, and the full text is in `licenses/Mystify-LICENSE.txt`. None of its
 playback, decryption or download code is used here.
 
+The colours of the glass themes (`app/src/main/java/dev/vibe/pixelspot/ui/Glass.kt`) come from Mystify's theme files:
+Aurora, Bubblegum, Daylight, Dusk, and its standard Liquid Glass look.
+
+## Backdrop
+
+The glass themes' blur and bending use [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant, under the
+Apache License 2.0.
+
 ## Spotify App Remote SDK
 
 `app/libs/spotify-app-remote-release-0.8.0.aar` is Spotify's official SDK, from

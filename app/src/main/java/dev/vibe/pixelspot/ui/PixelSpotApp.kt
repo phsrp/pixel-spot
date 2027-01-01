@@ -42,6 +42,9 @@ import dev.vibe.pixelspot.Detail
 import dev.vibe.pixelspot.MainViewModel
 import dev.vibe.pixelspot.R
 import dev.vibe.pixelspot.Tab
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.vibe.pixelspot.pixelplay.presentation.components.LocalMaterialTheme
 import dev.vibe.pixelspot.pixelplay.presentation.components.MiniPlayerContentInternal
 import dev.vibe.pixelspot.pixelplay.presentation.components.scoped.CustomNavigationBarItem
 import dev.vibe.pixelspot.player.RemoteStatus
@@ -117,7 +120,11 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
     }
 
     CompositionLocalProvider(LocalTrackArt provides artLookup) {
+    // What the floating bars see through to in the glass themes.
+    val backdrop = rememberLayerBackdrop()
     Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (LocalGlass.current != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
+        GlassBackground()
         AnimatedContent(
             targetState = details.lastOrNull() to tab,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -184,6 +191,7 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                 )
             }
         }
+        }
 
         // Mini player sitting on top of the floating navigation bar, PixelPlayer style.
         Column(
@@ -195,14 +203,15 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
         ) {
             val current = np
             if (current != null) {
-                Surface(
+                FloatingBar(
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
                     color = MaterialTheme.colorScheme.tertiary,
-                    shadowElevation = 6.dp,
+                    backdrop = backdrop,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { playerOpen = true },
                 ) {
+                    MiniPlayerColors {
                     MiniPlayerContentInternal(
                         title = current.title,
                         artist = current.artist,
@@ -215,6 +224,7 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                         cornerRadiusAlb = 8.dp,
                         onNext = vm.player::next,
                     )
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
             } else if (status !is RemoteStatus.Connected && status !is RemoteStatus.Disconnected) {
@@ -224,11 +234,11 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                 Pill("New: Pixel Spot can play music itself. Tap to allow it on Spotify's login page.") { vm.prefs.clientId?.let(onLogin) }
                 Spacer(Modifier.height(4.dp))
             }
-            Surface(
+            FloatingBar(
                 shape = if (current != null) RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 28.dp, bottomEnd = 28.dp)
                 else RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shadowElevation = 6.dp,
+                backdrop = backdrop,
             ) {
                 Row(
                     Modifier
@@ -307,6 +317,17 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
     }
 }
 
+/** PixelPlayer draws the mini player on its accent colour. On glass it needs light text instead. */
+@Composable
+private fun MiniPlayerColors(content: @Composable () -> Unit) {
+    val look = LocalGlass.current
+    val scheme = LocalMaterialTheme.current
+    CompositionLocalProvider(
+        LocalMaterialTheme provides if (look == null) scheme else scheme.copy(onTertiary = scheme.onSurface, tertiary = scheme.surfaceContainerHigh),
+        content = content,
+    )
+}
+
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.NavItem(
     current: Tab,
@@ -370,7 +391,7 @@ private fun openPage(context: android.content.Context, page: android.net.Uri) {
 private fun Pill(text: String, onClick: (() -> Unit)?) {
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer,
+        color = glassy(MaterialTheme.colorScheme.tertiaryContainer, 0.9f),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = onClick != null) { onClick?.invoke() },

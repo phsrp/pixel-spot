@@ -48,12 +48,13 @@ fun isDark(settings: UiSettings): Boolean = when (settings.themeMode) {
  * album art (PixelPlayer's colour engine), the phone's wallpaper, or a fixed accent.
  */
 @Composable
-fun rememberColorScheme(settings: UiSettings, artwork: Bitmap?): ColorScheme {
+private fun rememberColorScheme(settings: UiSettings, artwork: Bitmap?, glass: GlassLook?): ColorScheme {
     val dark = isDark(settings)
     val context = LocalContext.current
 
-    val artPair by produceState<ColorSchemePair?>(null, artwork, settings.paletteStyle, settings.colorSource) {
-        value = if (settings.colorSource == ColorSource.ALBUM_ART && artwork != null && !artwork.isRecycled) {
+    val followsCover = settings.colorSource == ColorSource.ALBUM_ART || glass?.useCover == true
+    val artPair by produceState<ColorSchemePair?>(null, artwork, settings.paletteStyle, followsCover) {
+        value = if (followsCover && artwork != null && !artwork.isRecycled) {
             withContext(Dispatchers.Default) {
                 runCatching { generateColorSchemeFromSeed(extractSeedColor(artwork), settings.paletteStyle) }.getOrNull()
             }
@@ -70,9 +71,13 @@ fun rememberColorScheme(settings: UiSettings, artwork: Bitmap?): ColorScheme {
         ColorSource.ALBUM_ART -> artPair?.pick(dark) ?: wallpaper ?: accentPair.pick(dark)
         ColorSource.WALLPAPER -> wallpaper ?: accentPair.pick(dark)
         ColorSource.ACCENT -> accentPair.pick(dark)
-        ColorSource.THEME -> settings.namedPalette.scheme(dark)
+        ColorSource.THEME -> when {
+            glass == null -> settings.namedPalette.scheme(dark)
+            glass.useCover -> artPair?.dark ?: glass.toScheme()
+            else -> glass.toScheme()
+        }
     }
-    val scheme = if (settings.amoled && dark) base.amoled() else base
+    val scheme = if (settings.amoled && dark && glass == null) base.amoled() else base
     return animated(scheme)
 }
 
@@ -137,7 +142,8 @@ private fun animated(s: ColorScheme): ColorScheme = s.copy(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PixelSpotTheme(settings: UiSettings, artwork: Bitmap?, content: @Composable () -> Unit) {
-    val scheme = rememberColorScheme(settings, artwork)
+    val glass = rememberGlassLook(settings.namedPalette.takeIf { settings.colorSource == ColorSource.THEME })
+    val scheme = rememberColorScheme(settings, artwork, glass)
     val typography = if (settings.roundedFont) PixelPlayTypography else Typography()
 
     // The app's light/dark setting can differ from the phone's, so set the status bar icons to match.
@@ -162,6 +168,8 @@ fun PixelSpotTheme(settings: UiSettings, artwork: Bitmap?, content: @Composable 
         CompositionLocalProvider(
             LocalMaterialTheme provides scheme,
             LocalContentColor provides scheme.onBackground,
+            LocalGlass provides glass,
+            LocalGlassCover provides artwork,
             content = content,
         )
     }

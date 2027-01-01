@@ -11,14 +11,22 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 /** Where the app's colours come from. */
 enum class ColorSource { ALBUM_ART, WALLPAPER, ACCENT, THEME }
 
-/** Ready-made themes. Each has a light and a dark version that follow the light/dark setting. */
-enum class NamedPalette(val label: String) {
+/**
+ * Ready-made themes. Each has a light and a dark version that follow the light/dark setting,
+ * except the see-through ones from Mystify, which are always dark.
+ */
+enum class NamedPalette(val label: String, val isGlass: Boolean = false) {
     ROSE_PINE("Rosé Pine"),
     GRUVBOX("Gruvbox"),
     CATPPUCCIN("Catppuccin"),
     NORD("Nord"),
     ATOM_ONE("Atom One"),
     ZINC("Zinc"),
+    LIQUID_GLASS("Liquid Glass", isGlass = true),
+    AURORA("Aurora", isGlass = true),
+    BUBBLEGUM("Bubblegum", isGlass = true),
+    DAYLIGHT("Daylight", isGlass = true),
+    DUSK("Dusk", isGlass = true),
 }
 
 /** Everything the user can customise. Saved on the phone, applied instantly. */

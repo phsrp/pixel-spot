@@ -7,7 +7,7 @@ plugins {
 
 // Version: raise it for every release (see README, "What the version numbers mean").
 // The release tag must match it: version 1.0.0 is released with the tag v1.0.0.
-val appVersion = "2.0.1"
+val appVersion = "2.0.2"
 
 // Signing key. Its SHA-1 is registered in the Spotify dashboard, and Android only installs
 // updates signed with the same key, so every build must use this one key.
@@ -87,6 +87,8 @@ dependencies {
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("sh.calvin.reorderable:reorderable:3.1.0")
+    // Real-time blur and refraction for the Mystify glass themes (Apache-2.0).
+    implementation("io.github.kyant0:backdrop:1.0.6")
     implementation("androidx.compose.ui:ui-text-google-fonts")
 
     // Used by the PixelPlayer UI pieces (album-art colour engine, smooth corners).

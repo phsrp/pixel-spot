@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ColorScheme
+import dev.vibe.pixelspot.ui.LocalGlass
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
@@ -129,12 +131,12 @@ internal fun MiniPlayerContentInternal(
                     else -> title
                 },
                 style = titleStyle,
-                gradientEdgeColor = LocalMaterialTheme.current.tertiary
+                gradientEdgeColor = if (LocalGlass.current == null) LocalMaterialTheme.current.tertiary else Color.Transparent
             )
             AutoScrollingText(
                 text = if (isPreparingPlayback) "Loading audio…" else artist,
                 style = artistStyle,
-                gradientEdgeColor = LocalMaterialTheme.current.tertiary
+                gradientEdgeColor = if (LocalGlass.current == null) LocalMaterialTheme.current.tertiary else Color.Transparent
             )
         }
         Spacer(modifier = Modifier.width(8.dp))

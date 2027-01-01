@@ -57,7 +57,7 @@ fun TrackRow(
     // The playing song turns into a pill, like in PixelPlayer.
     val corner by animateDpAsState(if (isCurrent) 50.dp else 22.dp, spring(), label = "rowCorner")
     val artCorner by animateDpAsState(if (isCurrent) 50.dp else 10.dp, spring(), label = "artCorner")
-    val container by animateColorAsState(if (isCurrent) colors.primaryContainer else colors.surfaceContainerLow, label = "rowColor")
+    val container by animateColorAsState(if (isCurrent) glassy(colors.primaryContainer, 0.8f) else glassy(colors.surfaceContainerLow), label = "rowColor")
     val content by animateColorAsState(if (isCurrent) colors.onPrimaryContainer else colors.onSurface, label = "rowContent")
 
     Surface(
@@ -67,6 +67,7 @@ fun TrackRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 3.dp)
+            .glassEdge(RoundedCornerShape(corner))
             .clickable(onClick = onClick),
     ) {
         Row(Modifier.padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +183,7 @@ fun Loading(modifier: Modifier = Modifier) {
 fun Notice(text: String, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = glassy(MaterialTheme.colorScheme.secondaryContainer, 0.6f),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
