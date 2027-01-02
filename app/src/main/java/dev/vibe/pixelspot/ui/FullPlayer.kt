@@ -117,6 +117,7 @@ fun FullPlayer(
                 )
             }
     ) {
+        GlassBackground()
         Column(
             Modifier
                 .fillMaxSize()
@@ -134,7 +135,7 @@ fun FullPlayer(
                     Modifier
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(scheme.surfaceContainerHigh)
+                        .background(glassy(scheme.surfaceContainerHigh))
                         .clickable(onClick = onCollapse),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -154,7 +155,7 @@ fun FullPlayer(
                     Modifier
                         .size(height = 42.dp, width = 50.dp)
                         .clip(RoundedCornerShape(topStart = 50.dp, topEnd = 6.dp, bottomStart = 50.dp, bottomEnd = 6.dp))
-                        .background(scheme.surfaceContainerHigh)
+                        .background(glassy(scheme.surfaceContainerHigh))
                         .clickable {
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(np.trackUri))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -169,7 +170,7 @@ fun FullPlayer(
                     Modifier
                         .size(height = 42.dp, width = 50.dp)
                         .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 50.dp, bottomStart = 6.dp, bottomEnd = 50.dp))
-                        .background(scheme.surfaceContainerHigh)
+                        .background(glassy(scheme.surfaceContainerHigh))
                         .clickable(onClick = onOpenQueue),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -187,7 +188,7 @@ fun FullPlayer(
                 AlbumCover(artwork, isPaused = np.isPaused)
 
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SongInfoRow(np, onBase, scheme.background, scheme.surfaceContainerHigh, scheme.tertiary, onAddToPlaylist)
+                    SongInfoRow(np, onBase, if (LocalGlass.current == null) scheme.background else Color.Transparent, glassy(scheme.surfaceContainerHigh), scheme.tertiary, onAddToPlaylist)
                     ProgressSection(np, onBase, wavy, onSeek)
                 }
 
@@ -381,7 +382,7 @@ private fun BottomToggleRow(
         cornerRadiusBL = rowCorners, smoothnessAsPercentBL = 60,
         cornerRadiusBR = rowCorners, smoothnessAsPercentBR = 60,
     )
-    Box(modifier.background(scheme.surfaceContainerLowest.copy(alpha = 0.7f), smooth)) {
+    Box(modifier.background(if (LocalGlass.current == null) scheme.surfaceContainerLowest.copy(alpha = 0.7f) else glassy(scheme.surfaceContainerLowest), smooth).glassEdge(smooth)) {
         Row(
             Modifier
                 .fillMaxWidth()

@@ -87,6 +87,8 @@ dependencies {
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("sh.calvin.reorderable:reorderable:3.1.0")
+    // Real-time blur and refraction for the Mystify glass themes (Apache-2.0).
+    implementation("io.github.kyant0:backdrop:1.0.6")
     implementation("androidx.compose.ui:ui-text-google-fonts")
 
     // Used by the PixelPlayer UI pieces (album-art colour engine, smooth corners).

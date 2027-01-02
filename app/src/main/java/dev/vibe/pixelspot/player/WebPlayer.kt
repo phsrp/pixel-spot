@@ -272,6 +272,8 @@ class WebPlayer private constructor(private val app: Context) {
         else api.play(id, contextUri = uri)
     }
 
+    fun playSongs(uris: List<String>) = onDevice { id -> api.play(id, uris = uris.take(100)) }
+
     /**
      * Plays a playlist or album from [index]. [uris] is the song list as shown, used when Spotify
      * won't start from the playlist itself.

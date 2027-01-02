@@ -79,10 +79,11 @@ private fun SignInCard(code: String?, onSignIn: () -> Unit) {
     }
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = glassy(MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
+            .padding(16.dp)
+            .glassEdge(RoundedCornerShape(28.dp)),
     ) {
         Column(Modifier.padding(20.dp)) {
             if (code == null) {
@@ -125,11 +126,12 @@ private fun FriendRow(friend: Friend, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Surface(
         shape = shape,
-        color = colors.surfaceContainerLow,
+        color = glassy(colors.surfaceContainerLow),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 3.dp)
             .clip(shape)
+            .glassEdge(shape)
             .clickable(onClick = onClick),
     ) {
         Row(Modifier.padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {

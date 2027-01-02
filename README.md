@@ -22,7 +22,8 @@ Spotify remote for android, with lock screen player and more
 ## Credits
 
 - Interface pieces adapted from [PixelPlayer](https://github.com/PixelPlayerHQ/PixelPlayer), from its last MIT-licensed version (commit `d51105d`)
-- Friend activity based on mystify-core from [Mystify](https://github.com/Angelydapeely56/Mystify) (MIT)
+- Friend activity based on mystify-core from [Mystify](https://github.com/Angelydapeely56/Mystify) (MIT), which the glass themes' colours also come from
+- Glass effect by [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) (Apache-2.0)
 - Spotify's [Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk), [App Remote SDK](https://github.com/spotify/android-sdk) (Apache-2.0) and [Web API](https://developer.spotify.com/documentation/web-api)
 - [Google Sans Flex](https://github.com/google/fonts/tree/main/ofl/googlesansflex) font (SIL Open Font License)
 - [Kotlin](https://kotlinlang.org/) and [Jetpack Compose](https://developer.android.com/compose), with [Material 3 Expressive](https://m3.material.io/blog/building-with-m3-expressive) (Apache-2.0)

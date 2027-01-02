@@ -30,8 +30,11 @@ class OfflineStore(context: Context) {
         }
     }
 
-    suspend fun load(path: String): String? = withContext(Dispatchers.IO) {
-        runCatching { fileFor(path).takeIf { it.exists() }?.readText() }.getOrNull()
+    /** The saved copy, unless it's older than [maxAge]. */
+    suspend fun load(path: String, maxAge: Long = Long.MAX_VALUE): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            fileFor(path).takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() < maxAge }?.readText()
+        }.getOrNull()
     }
 
     fun clear() {
