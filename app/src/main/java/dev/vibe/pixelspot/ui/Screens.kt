@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -248,6 +249,7 @@ fun CollectionScreen(
     onShuffle: () -> Unit,
     onLoadMore: () -> Unit,
     onDownload: () -> Unit,
+    downloaded: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     val nearEnd by remember {
@@ -302,7 +304,10 @@ fun CollectionScreen(
                         Text("Shuffle")
                     }
                     FilledTonalIconButton(onClick = onDownload, enabled = c.contextUri != null, modifier = Modifier.size(56.dp)) {
-                        Icon(skinIcon(Icons.Rounded.Download), "Download in Spotify")
+                        Icon(
+                            skinIcon(if (downloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download),
+                            if (downloaded) "Downloaded — manage download" else "Download",
+                        )
                     }
                 }
                 Spacer(Modifier.height(12.dp))

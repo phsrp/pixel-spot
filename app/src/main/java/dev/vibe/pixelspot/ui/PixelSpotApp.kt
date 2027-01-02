@@ -99,6 +99,8 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
 
     val needsPlayPermission by vm.needsPlayPermission.collectAsStateWithLifecycle()
     val inApp by vm.player.inApp.collectAsStateWithLifecycle()
+    val downloadedUris by vm.downloadedUris.collectAsStateWithLifecycle()
+    val download by vm.download.collectAsStateWithLifecycle()
     fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
 
     // Get the player ready as soon as we're logged in (e.g. right after the login page).
@@ -155,11 +157,8 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                         onPlay = { i -> vm.playCollection(col, i) },
                         onShuffle = { vm.shuffleCollection(col) },
                         onLoadMore = { vm.loadMore() },
-                        onDownload = {
-                            vm.saveListForOffline()
-                            if (openInSpotify(context, col.contextUri)) toast("Tap the download arrow in Spotify to keep this offline.")
-                            else toast("Install the Spotify app to download music.")
-                        },
+                        onDownload = { vm.openDownload(col) },
+                        downloaded = col.contextUri in downloadedUris,
                     )
                 }
             } else when (currentTab) {
@@ -326,6 +325,16 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                     }
                 },
                 onDismiss = { addSheetOpen = false },
+            )
+        }
+        download?.let { state ->
+            DownloadDialog(
+                state = state,
+                onQuality = vm::selectDownloadQuality,
+                onDownload = vm::startDownload,
+                onDelete = vm::deleteDownload,
+                onCancel = vm::cancelDownload,
+                onClose = vm::closeDownloadDialog,
             )
         }
     }

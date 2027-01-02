@@ -141,6 +141,19 @@ class Prefs(context: Context) {
         get() = sp.getString("pkceState", null)
         set(v) = sp.edit().putString("pkceState", v).apply()
 
+    /** Last download quality chosen in the download popup. */
+    var downloadQuality: Int
+        get() = sp.getInt("downloadQuality", 2)
+        set(v) = sp.edit().putInt("downloadQuality", v).apply()
+
+    /** Stable id the native audio engine sends with its Spotify requests. */
+    val deviceId: String
+        get() = sp.getString("deviceId", null)?.takeIf { it.isNotBlank() } ?: run {
+            val fresh = java.util.UUID.randomUUID().toString()
+            sp.edit().putString("deviceId", fresh).apply()
+            fresh
+        }
+
     /** Playlist ids in the order the user arranged them (empty = Spotify's order). */
     var playlistOrder: List<String>
         get() = sp.getString("playlistOrder", null)?.split(",")?.filter { it.isNotBlank() }.orEmpty()

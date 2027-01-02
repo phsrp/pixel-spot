@@ -22,6 +22,8 @@ import dev.vibe.pixelspot.data.SpotifyApi
 import dev.vibe.pixelspot.data.SpotifyAuth
 import dev.vibe.pixelspot.data.TrackItem
 import dev.vibe.pixelspot.data.UiSettings
+import dev.vibe.pixelspot.offline.DownloadQuality
+import dev.vibe.pixelspot.offline.OfflineAudioStore
 import dev.vibe.pixelspot.player.PixelPlayer
 import dev.vibe.pixelspot.update.AppUpdate
 import dev.vibe.pixelspot.data.Wrapped
@@ -107,6 +109,22 @@ data class FriendsState(
     val error: String? = null,
 )
 
+/** What the download popup shows. */
+data class DownloadState(
+    val uri: String,
+    val title: String,
+    val imageUrl: String?,
+    val selected: DownloadQuality = DownloadQuality.HIGH,
+    val downloaded: Boolean = false,
+    val savedQuality: DownloadQuality? = null,
+    val savedTracks: Int = 0,
+    val running: Boolean = false,
+    val done: Int = 0,
+    val total: Int = 0,
+    val error: String? = null,
+    val message: String? = null,
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     val auth = SpotifyAuth(prefs)
@@ -116,6 +134,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val updater = AppUpdater(app)
     private val playLog = PlayLog(app)
     private val feed = HomeFeed(api, playLog)
+    private val audioStore = OfflineAudioStore(app)
+    private val _downloadedUris = MutableStateFlow<Set<String>>(emptySet())
+    val downloadedUris: StateFlow<Set<String>> = _downloadedUris.asStateFlow()
+    private val _download = MutableStateFlow<DownloadState?>(null)
+    val download: StateFlow<DownloadState?> = _download.asStateFlow()
+    private var downloadJob: Job? = null
+    private var syncJob: Job? = null
     private var homeJob: Job? = null
     private var homeLoadedAt = 0L
 
@@ -162,6 +187,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (auth.isLoggedIn) loadEverything()
+        viewModelScope.launch { _downloadedUris.value = audioStore.downloadedUris() }
+        // Keep downloaded lists in step with Spotify while the app is open.
+        viewModelScope.launch {
+            while (true) {
+                delay(20 * 60 * 1000)
+                if (auth.isLoggedIn) runCatching { syncAllDownloaded() }
+            }
+        }
         // A song counts as played after 30 seconds, like at Spotify.
         viewModelScope.launch {
             player.nowPlaying.map { np -> np?.trackUri?.takeIf { !np.isPaused } }.distinctUntilChanged().collectLatest { uri ->
@@ -202,6 +235,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         player.stop()
         auth.logout()
         offline.clear()
+        viewModelScope.launch {
+            runCatching { dev.vibe.pixelspot.offline.OfflineAudio.reset() }
+            audioStore.clear()
+            _downloadedUris.value = emptySet()
+            _download.value = null
+        }
         homeJob?.cancel()
         viewModelScope.launch { playLog.clear() }
         signOutOfFriends()
@@ -311,6 +350,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val liked = runCatching { api.likedSongs().total }.getOrDefault(0)
             _library.value = LibraryData(arranged(playlists), albums, liked, loading = false)
             _playlistContents.value = emptyMap() // re-check playlists next time they're needed
+            runCatching { syncAllDownloaded() }
         }
     }
 
@@ -389,6 +429,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     try {
                         val page = api.playlistTracks(p.id)
                         _collection.update { it?.copy(tracks = page.items, total = page.total, loading = false, canLoadMore = page.hasMore) }
+                        syncDownloaded(detail)
                     } catch (e: ApiException) {
                         val notice = if (e.code == 403 || e.code == 404)
                             "Spotify only lets apps list the songs of playlists you made or collaborate on. You can still play this playlist."
@@ -402,7 +443,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val a = detail.item
                     _collection.value = Collection(a.name, listOf(a.artists, a.year).filter { it.isNotBlank() }.joinToString(" · "), a.imageUrl, a.uri)
                     runCatching { api.album(a.id) }
-                        .onSuccess { (_, tracks) -> _collection.update { it?.copy(tracks = tracks, total = tracks.size, loading = false) } }
+                        .onSuccess { (_, tracks) ->
+                            _collection.update { it?.copy(tracks = tracks, total = tracks.size, loading = false) }
+                            syncDownloaded(detail)
+                        }
                         .onFailure { e -> _collection.update { it?.copy(loading = false, notice = friendly(e)) } }
                 }
                 Detail.Liked -> {
@@ -411,6 +455,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { api.likedSongs() }
                         .onSuccess { page ->
                             _collection.update { it?.copy(tracks = page.items, total = page.total, subtitle = "${page.total} songs", loading = false, canLoadMore = page.hasMore) }
+                            syncDownloaded(detail)
                         }
                         .onFailure { e -> _collection.update { it?.copy(loading = false, notice = friendly(e)) } }
                 }
@@ -470,25 +515,210 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         player.playShuffled(c.contextUri ?: return, c.tracks.map { it.uri })
     }
 
-    /**
-     * Spotify keeps downloads to its own app, so the download button opens the page there. This
-     * saves the whole song list, so it can be browsed here and played through Spotify offline.
-     */
-    fun saveListForOffline() {
-        val detail = _details.value.lastOrNull() ?: return
+    // --- Downloads ---
+
+    /** Opens the download popup for a list. */
+    fun openDownload(c: Collection) {
+        val uri = c.contextUri ?: return
         viewModelScope.launch {
-            runCatching {
-                var offset = 0
-                do {
-                    val page = when (detail) {
-                        is Detail.Playlist -> api.playlistTracks(detail.item.id, offset)
-                        Detail.Liked -> api.likedSongs(offset)
-                        is Detail.Album, is Detail.HomeShelf -> return@launch // these arrive in one piece
-                    }
-                    offset += PAGE_SIZE
-                } while (page.hasMore && offset < 10_000)
+            val info = audioStore.info(uri)
+            _download.value = DownloadState(
+                uri = uri,
+                title = c.title,
+                imageUrl = c.imageUrl,
+                selected = info?.quality ?: DownloadQuality.fromCode(prefs.downloadQuality),
+                downloaded = info != null,
+                savedQuality = info?.quality,
+                savedTracks = info?.tracks?.size ?: 0,
+            )
+        }
+    }
+
+    fun selectDownloadQuality(q: DownloadQuality) {
+        prefs.downloadQuality = q.code
+        _download.update { it?.copy(selected = q, error = null, message = null) }
+    }
+
+    fun closeDownloadDialog() {
+        if (_download.value?.running == true) return
+        _download.value = null
+    }
+
+    fun startDownload() {
+        val state = _download.value ?: return
+        if (state.running) return
+        val detail = _details.value.lastOrNull()
+        if (detail == null) {
+            _download.update { it?.copy(error = "Open a playlist first.") }
+            return
+        }
+        downloadJob = viewModelScope.launch {
+            _download.update { it?.copy(running = true, done = 0, total = 0, error = null, message = null) }
+            try {
+                val tracks = runCatching { allTracks(detail) }.getOrNull()
+                if (tracks == null) {
+                    _download.update { it?.copy(running = false, error = "Couldn't load the songs for this playlist.") }
+                    return@launch
+                }
+                val outcome = audioStore.download(
+                    uri = state.uri,
+                    title = state.title,
+                    imageUrl = state.imageUrl,
+                    tracks = tracks,
+                    quality = state.selected,
+                    token = { auth.accessToken() },
+                    deviceId = prefs.deviceId,
+                    onProgress = { done, total, _ ->
+                        _download.update { it?.copy(done = done, total = total) }
+                    },
+                    isCancelled = { downloadJob?.isCancelled == true },
+                )
+                val info = audioStore.info(state.uri)
+                _downloadedUris.value = audioStore.downloadedUris()
+                _download.update { cur ->
+                    cur?.copy(
+                        running = false,
+                        done = outcome.done,
+                        total = outcome.done + outcome.failed,
+                        downloaded = info != null,
+                        savedQuality = info?.quality,
+                        savedTracks = info?.tracks?.size ?: 0,
+                        message = when {
+                            outcome.cancelled -> "Download cancelled."
+                            outcome.failed > 0 ->
+                                "${outcome.done} downloaded, ${outcome.failed} failed. ${outcome.errors.firstOrNull().orEmpty()}"
+                            else -> "Downloaded ${outcome.done} songs."
+                        },
+                        error = if (outcome.failed > 0 && outcome.done == 0) outcome.errors.firstOrNull() else null,
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _downloadedUris.value = audioStore.downloadedUris()
+                _download.update { it?.copy(running = false, message = "Download cancelled.") }
+                throw e
             }
         }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        _download.update { it?.copy(running = false, message = "Download cancelled.") }
+    }
+
+    fun deleteDownload() {
+        val state = _download.value ?: return
+        if (state.running) return
+        viewModelScope.launch {
+            val removed = audioStore.delete(state.uri)
+            _downloadedUris.value = audioStore.downloadedUris()
+            _download.update {
+                it?.copy(
+                    downloaded = false,
+                    savedQuality = null,
+                    savedTracks = 0,
+                    message = if (removed) "Download deleted." else "Nothing to delete.",
+                )
+            }
+        }
+    }
+
+    private suspend fun allTracks(detail: Detail): List<TrackItem>? = when (detail) {
+        is Detail.Playlist -> {
+            val out = mutableListOf<TrackItem>()
+            var offset = 0
+            do {
+                val page = api.playlistTracks(detail.item.id, offset)
+                out += page.items
+                offset += PAGE_SIZE
+            } while (page.hasMore && offset < 10_000)
+            out
+        }
+        Detail.Liked -> {
+            val out = mutableListOf<TrackItem>()
+            var offset = 0
+            do {
+                val page = api.likedSongs(offset)
+                out += page.items
+                offset += PAGE_SIZE
+            } while (page.hasMore && offset < 10_000)
+            out
+        }
+        is Detail.Album -> api.album(detail.item.id).second
+        is Detail.HomeShelf -> _collection.value?.tracks
+    }
+
+    private fun contextUriOf(detail: Detail): String? = when (detail) {
+        is Detail.Playlist -> detail.item.uri
+        is Detail.Album -> detail.item.uri
+        Detail.Liked -> _me.value?.id?.let { "spotify:user:$it:collection" }
+        is Detail.HomeShelf -> _collection.value?.contextUri
+    }
+
+    /** Brings a downloaded list up to date when it is opened. */
+    private fun syncDownloaded(detail: Detail) {
+        val uri = contextUriOf(detail) ?: return
+        if (uri !in _downloadedUris.value) return
+        if (syncJob?.isActive == true) return
+        syncJob = viewModelScope.launch {
+            val info = audioStore.info(uri) ?: return@launch
+            val tracks = runCatching { allTracks(detail) }.getOrNull() ?: return@launch
+            val outcome = runCatching {
+                audioStore.sync(uri, tracks, { auth.accessToken() }, prefs.deviceId)
+            }.getOrNull() ?: return@launch
+            _downloadedUris.value = audioStore.downloadedUris()
+            if (outcome.done > 0) {
+                android.widget.Toast.makeText(
+                    getApplication<android.app.Application>(),
+                    "Added ${outcome.done} new song(s) to ${info.title}.",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    /** Checks every downloaded list for newly added or removed songs. */
+    private suspend fun syncAllDownloaded() {
+        for (uri in audioStore.downloadedUris()) {
+            val info = audioStore.info(uri) ?: continue
+            val tracks = runCatching { tracksForUri(uri) }.getOrNull() ?: continue
+            val outcome = runCatching {
+                audioStore.sync(uri, tracks, { auth.accessToken() }, prefs.deviceId)
+            }.getOrNull() ?: continue
+            if (outcome.done > 0) {
+                android.widget.Toast.makeText(
+                    getApplication<android.app.Application>(),
+                    "Added ${outcome.done} new song(s) to ${info.title}.",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+        _downloadedUris.value = audioStore.downloadedUris()
+    }
+
+    private suspend fun tracksForUri(uri: String): List<TrackItem>? = when {
+        uri.startsWith("spotify:playlist:") -> {
+            val id = uri.removePrefix("spotify:playlist:")
+            val out = mutableListOf<TrackItem>()
+            var offset = 0
+            do {
+                val page = api.playlistTracks(id, offset)
+                out += page.items
+                offset += PAGE_SIZE
+            } while (page.hasMore && offset < 10_000)
+            out
+        }
+        uri.startsWith("spotify:album:") -> api.album(uri.removePrefix("spotify:album:")).second
+        uri.endsWith(":collection") -> {
+            val out = mutableListOf<TrackItem>()
+            var offset = 0
+            do {
+                val page = api.likedSongs(offset)
+                out += page.items
+                offset += PAGE_SIZE
+            } while (page.hasMore && offset < 10_000)
+            out
+        }
+        else -> null
     }
 
     // --- Friends ---
