@@ -180,6 +180,9 @@ fun DownloadDialog(
                             FilledTonalButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
                                 Text("Cancel")
                             }
+                            TextButton(onClick = onClose) {
+                                Text("Hide")
+                            }
                         } else if (state.downloaded && state.selected == state.savedQuality) {
                             Button(
                                 onClick = onDelete,

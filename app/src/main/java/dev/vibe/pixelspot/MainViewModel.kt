@@ -24,6 +24,8 @@ import dev.vibe.pixelspot.data.TrackItem
 import dev.vibe.pixelspot.data.UiSettings
 import dev.vibe.pixelspot.offline.DownloadQuality
 import dev.vibe.pixelspot.offline.DownloadOutcome
+import dev.vibe.pixelspot.offline.DownloadEngine
+import dev.vibe.pixelspot.offline.DownloadService
 import dev.vibe.pixelspot.offline.OfflineAudioStore
 import dev.vibe.pixelspot.player.PixelPlayer
 import dev.vibe.pixelspot.update.AppUpdate
@@ -35,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -135,13 +138,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val updater = AppUpdater(app)
     private val playLog = PlayLog(app)
     private val feed = HomeFeed(api, playLog)
-    private val audioStore = OfflineAudioStore(app)
+    private val audioStore = OfflineAudioStore.get(app)
     private val _downloadedUris = MutableStateFlow<Set<String>>(emptySet())
     val downloadedUris: StateFlow<Set<String>> = _downloadedUris.asStateFlow()
     private val _download = MutableStateFlow<DownloadState?>(null)
     val download: StateFlow<DownloadState?> = _download.asStateFlow()
     private val _downloadFailure = MutableStateFlow<String?>(null)
     val downloadFailure: StateFlow<String?> = _downloadFailure.asStateFlow()
+    val activeDownload: StateFlow<DownloadEngine.Progress?> = DownloadEngine.progress
     private var downloadJob: Job? = null
     private var syncJob: Job? = null
     private var homeJob: Job? = null
@@ -191,6 +195,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         if (auth.isLoggedIn) loadEverything()
         viewModelScope.launch { _downloadedUris.value = audioStore.downloadedUris() }
+        viewModelScope.launch {
+            DownloadEngine.progress.collect { p ->
+                if (p != null && p.running) {
+                    _download.update { cur ->
+                        if (cur != null && cur.uri == p.uri) cur.copy(running = true, done = p.done, total = p.total)
+                        else cur
+                    }
+                }
+            }
+        }
         // Keep downloaded lists in step with Spotify while the app is open.
         viewModelScope.launch {
             while (true) {
@@ -525,6 +539,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val uri = c.contextUri ?: return
         viewModelScope.launch {
             val info = audioStore.info(uri)
+            val active = DownloadEngine.progress.value
+            val running = active?.running == true && active.uri == uri
             _download.value = DownloadState(
                 uri = uri,
                 title = c.title,
@@ -533,6 +549,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 downloaded = info != null,
                 savedQuality = info?.quality,
                 savedTracks = info?.tracks?.size ?: 0,
+                running = running,
+                done = if (running) active?.done ?: 0 else 0,
+                total = if (running) active?.total ?: 0 else 0,
             )
         }
     }
@@ -543,8 +562,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeDownloadDialog() {
-        if (_download.value?.running == true) return
         _download.value = null
+    }
+
+    /** Reopens the popup from the progress pill while a download runs. */
+    fun openActiveDownloadDialog() {
+        val active = DownloadEngine.progress.value ?: return
+        viewModelScope.launch {
+            val info = audioStore.info(active.uri)
+            _download.value = DownloadState(
+                uri = active.uri,
+                title = active.title,
+                imageUrl = info?.imageUrl,
+                selected = info?.quality ?: DownloadQuality.fromCode(prefs.downloadQuality),
+                downloaded = info != null,
+                savedQuality = info?.quality,
+                savedTracks = info?.tracks?.size ?: 0,
+                running = active.running,
+                done = active.done,
+                total = active.total,
+            )
+        }
     }
 
     fun dismissDownloadFailure() {
@@ -564,6 +602,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun startDownload() {
         val state = _download.value ?: return
         if (state.running) return
+        if (DownloadEngine.progress.value?.running == true) {
+            _download.update { it?.copy(error = "A download is already running. Tap the progress bar to see it.") }
+            return
+        }
         val detail = _details.value.lastOrNull()
         if (detail == null) {
             _download.update { it?.copy(error = "Open a playlist first.") }
@@ -571,55 +613,70 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         downloadJob = viewModelScope.launch {
             _download.update { it?.copy(running = true, done = 0, total = 0, error = null, message = null) }
-            try {
-                val tracks = runCatching { allTracks(detail) }.getOrNull()
-                if (tracks == null) {
-                    _download.update { it?.copy(running = false, error = "Couldn't load the songs for this playlist.") }
-                    return@launch
-                }
-                val outcome = audioStore.download(
-                    uri = state.uri,
-                    title = state.title,
-                    imageUrl = state.imageUrl,
-                    tracks = tracks,
-                    quality = state.selected,
-                    token = { auth.accessToken() },
-                    deviceId = prefs.deviceId,
-                    clientId = prefs.clientId.orEmpty(),
-                    onProgress = { done, total, _ ->
-                        _download.update { it?.copy(done = done, total = total) }
+            val tracks = runCatching { allTracks(detail) }.getOrNull()
+            if (tracks == null) {
+                _download.update { it?.copy(running = false, error = "Couldn't load the songs for this playlist.") }
+                return@launch
+            }
+            DownloadEngine.start(
+                context = getApplication(),
+                uri = state.uri,
+                title = state.title,
+                imageUrl = state.imageUrl,
+                tracks = tracks,
+                quality = state.selected,
+                deviceId = prefs.deviceId,
+                clientId = prefs.clientId.orEmpty(),
+                onProgress = { done, total, _ ->
+                    _download.update { it?.copy(done = done, total = total) }
+                },
+                onFinished = { outcome -> finishDownload(state.uri, outcome) },
+            )
+            DownloadService.start(getApplication())
+        }
+    }
+
+    /** Runs when the background engine finishes a manual download. */
+    private fun finishDownload(uri: String, outcome: DownloadOutcome) {
+        viewModelScope.launch {
+            val info = audioStore.info(uri)
+            _downloadedUris.value = audioStore.downloadedUris()
+            val dialogOpen = _download.value != null
+            _download.update { cur ->
+                if (cur == null || cur.uri != uri) cur
+                else cur.copy(
+                    running = false,
+                    done = outcome.done,
+                    total = outcome.done + outcome.failed,
+                    downloaded = info != null,
+                    savedQuality = info?.quality,
+                    savedTracks = info?.tracks?.size ?: 0,
+                    message = when {
+                        outcome.cancelled -> "Download cancelled."
+                        outcome.failed > 0 ->
+                            "${outcome.done} downloaded, ${outcome.failed} failed. ${outcome.errors.firstOrNull().orEmpty()}"
+                        else -> "Downloaded ${outcome.done} songs."
                     },
-                    isCancelled = { downloadJob?.isCancelled == true },
+                    error = if (outcome.failed > 0 && outcome.done == 0) outcome.errors.firstOrNull() else null,
                 )
-                val info = audioStore.info(state.uri)
-                _downloadedUris.value = audioStore.downloadedUris()
-                _download.update { cur ->
-                    cur?.copy(
-                        running = false,
-                        done = outcome.done,
-                        total = outcome.done + outcome.failed,
-                        downloaded = info != null,
-                        savedQuality = info?.quality,
-                        savedTracks = info?.tracks?.size ?: 0,
-                        message = when {
-                            outcome.cancelled -> "Download cancelled."
-                            outcome.failed > 0 ->
-                                "${outcome.done} downloaded, ${outcome.failed} failed. ${outcome.errors.firstOrNull().orEmpty()}"
-                            else -> "Downloaded ${outcome.done} songs."
-                        },
-                        error = if (outcome.failed > 0 && outcome.done == 0) outcome.errors.firstOrNull() else null,
-                    )
+            }
+            if (!dialogOpen) {
+                if (outcome.failed > 0) {
+                    reportDownloadFailure(outcome)
+                } else if (outcome.done > 0 && !outcome.cancelled) {
+                    android.widget.Toast.makeText(
+                        getApplication<android.app.Application>(),
+                        "Downloaded ${outcome.done} songs.",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                _downloadedUris.value = audioStore.downloadedUris()
-                _download.update { it?.copy(running = false, message = "Download cancelled.") }
-                throw e
             }
         }
     }
 
     fun cancelDownload() {
         downloadJob?.cancel()
+        DownloadEngine.cancel()
         _download.update { it?.copy(running = false, message = "Download cancelled.") }
     }
 

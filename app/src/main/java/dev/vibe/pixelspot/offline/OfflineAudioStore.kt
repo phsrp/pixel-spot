@@ -50,6 +50,17 @@ data class DownloadOutcome(
  * even when it is in several downloaded playlists.
  */
 class OfflineAudioStore(private val context: Context) {
+    companion object {
+        @Volatile
+        private var shared: OfflineAudioStore? = null
+
+        /** One store for the whole app, so the background engine and the screen share it. */
+        fun get(context: Context): OfflineAudioStore =
+            shared ?: synchronized(this) {
+                shared ?: OfflineAudioStore(context.applicationContext).also { shared = it }
+            }
+    }
+
     private val dir = File(context.filesDir, "offline_audio")
     private val audioDir = File(dir, "audio")
     private val manifestFile = File(dir, "manifest.json")

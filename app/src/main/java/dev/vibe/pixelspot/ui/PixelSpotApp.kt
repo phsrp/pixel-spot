@@ -102,6 +102,7 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
     val downloadedUris by vm.downloadedUris.collectAsStateWithLifecycle()
     val download by vm.download.collectAsStateWithLifecycle()
     val downloadFailure by vm.downloadFailure.collectAsStateWithLifecycle()
+    val activeDownload by vm.activeDownload.collectAsStateWithLifecycle()
     fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
 
     // Get the player ready as soon as we're logged in (e.g. right after the login page).
@@ -216,6 +217,10 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
+            activeDownload?.let { p ->
+                DownloadProgressPill(p, onClick = { vm.openActiveDownloadDialog() })
+                Spacer(Modifier.height(8.dp))
+            }
             val current = np
             if (current != null) {
                 FloatingBar(
