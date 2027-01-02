@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,10 +45,14 @@ import dev.vibe.pixelspot.Detail
 import dev.vibe.pixelspot.MainViewModel
 import dev.vibe.pixelspot.R
 import dev.vibe.pixelspot.Tab
+import dev.vibe.pixelspot.data.HomeCard
+import coil.size.Size
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.vibe.pixelspot.pixelplay.presentation.components.LocalMaterialTheme
 import dev.vibe.pixelspot.pixelplay.presentation.components.MiniPlayerContentInternal
+import dev.vibe.pixelspot.pixelplay.presentation.components.SmartImage
 import dev.vibe.pixelspot.pixelplay.presentation.components.scoped.CustomNavigationBarItem
 import dev.vibe.pixelspot.player.RemoteStatus
 import kotlinx.coroutines.delay
@@ -107,6 +114,12 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
         openPlaylist = { vm.open(Detail.Playlist(it)) },
         openAlbum = { vm.open(Detail.Album(it)) },
         openLiked = { vm.open(Detail.Liked) },
+        playFrom = { shelf, i ->
+            val songs = shelf.cards.drop(i).filterIsInstance<HomeCard.Song>().map { it.track.uri }.distinct()
+            if (songs.first().startsWith("spotify:track:")) vm.player.playSongs(songs.filter { it.startsWith("spotify:track:") }, 0)
+            else vm.player.play(songs.first())
+        },
+        openShelf = { vm.open(Detail.HomeShelf(it)) },
     )
 
     BackHandler(enabled = playerOpen || details.isNotEmpty() || tab != Tab.HOME) {
@@ -130,7 +143,10 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "screen",
         ) { (detail, currentTab) ->
-            if (detail != null) {
+            if (detail is Detail.HomeShelf) {
+                val home by vm.home.collectAsStateWithLifecycle()
+                ShelfScreen(home.shelf(detail.id), home.loading, actions, onBack = { vm.back() })
+            } else if (detail != null) {
                 val c by vm.collection.collectAsStateWithLifecycle()
                 c?.let { col ->
                     CollectionScreen(
@@ -151,7 +167,7 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                 Tab.HOME -> {
                     val home by vm.home.collectAsStateWithLifecycle()
                     val wrapped by vm.wrapped.collectAsStateWithLifecycle()
-                    HomeScreen(me, home, wrapped, actions, onRetry = { vm.refreshHome() }, onSettings = { vm.selectTab(Tab.SETTINGS) })
+                    HomeScreen(me, home, wrapped, actions, onRetry = { vm.refreshHome() })
                 }
                 Tab.SEARCH -> {
                     val results by vm.search.collectAsStateWithLifecycle()
@@ -204,7 +220,7 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
             val current = np
             if (current != null) {
                 FloatingBar(
-                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.tertiary,
                     backdrop = backdrop,
                     modifier = Modifier
@@ -220,13 +236,15 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                         isCastConnecting = false,
                         isPreparingPlayback = false,
                         onPlayPause = vm.player::togglePlay,
-                        onPrevious = vm.player::previous,
-                        cornerRadiusAlb = 8.dp,
+                        isLiked = liked,
+                        onLike = vm.player::toggleLike,
+                        cornerRadiusAlb = 10.dp,
                         onNext = vm.player::next,
+                        progress = { if (current.durationMs > 0) current.livePosition().toFloat() / current.durationMs else 0f },
                     )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(8.dp))
             } else if (status !is RemoteStatus.Connected && status !is RemoteStatus.Disconnected) {
                 StatusPill(status, onRetry = { vm.reconnectPlayer(context) })
                 Spacer(Modifier.height(4.dp))
@@ -234,11 +252,12 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                 Pill("New: Pixel Spot can play music itself. Tap to allow it on Spotify's login page.") { vm.prefs.clientId?.let(onLogin) }
                 Spacer(Modifier.height(4.dp))
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
             FloatingBar(
-                shape = if (current != null) RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 28.dp, bottomEnd = 28.dp)
-                else RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(36.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 backdrop = backdrop,
+                modifier = Modifier.weight(1f),
             ) {
                 Row(
                     Modifier
@@ -253,8 +272,10 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                     if (settings.showFriends) {
                         NavItem(tab, Tab.FRIENDS, "Friends", R.drawable.rounded_person_24, R.drawable.rounded_person_24, vm::selectTab, details.isEmpty())
                     }
-                    NavItem(tab, Tab.SETTINGS, "Settings", R.drawable.rounded_settings_24, R.drawable.rounded_settings_24, vm::selectTab, details.isEmpty())
                 }
+            }
+            Spacer(Modifier.width(8.dp))
+            SettingsButton(me?.imageUrl, tab == Tab.SETTINGS && details.isEmpty(), backdrop) { vm.selectTab(Tab.SETTINGS) }
             }
         }
 
@@ -317,9 +338,32 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
     }
 }
 
+/** Your Spotify picture, next to the navigation bar. */
+@Composable
+internal fun SettingsButton(picture: String?, selected: Boolean, backdrop: Backdrop, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    FloatingBar(
+        shape = CircleShape,
+        color = if (selected) c.primary else c.surfaceContainerHigh,
+        backdrop = backdrop,
+        modifier = Modifier.size(72.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (selected) Modifier.background(c.primary) else Modifier)
+                .clickable(onClickLabel = "Settings", onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (picture != null) SmartImage(picture, "Settings", shape = CircleShape, targetSize = Size(200, 200), modifier = Modifier.size(62.dp))
+            else Icon(painterResource(R.drawable.rounded_settings_24), "Settings", tint = if (selected) c.onPrimary else c.onSurface)
+        }
+    }
+}
+
 /** PixelPlayer draws the mini player on its accent colour. On glass it needs light text instead. */
 @Composable
-private fun MiniPlayerColors(content: @Composable () -> Unit) {
+internal fun MiniPlayerColors(content: @Composable () -> Unit) {
     val look = LocalGlass.current
     val scheme = LocalMaterialTheme.current
     CompositionLocalProvider(
@@ -329,7 +373,7 @@ private fun MiniPlayerColors(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.NavItem(
+internal fun androidx.compose.foundation.layout.RowScope.NavItem(
     current: Tab,
     tab: Tab,
     label: String,

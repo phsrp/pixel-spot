@@ -169,6 +169,12 @@ class PixelPlayer(private val context: Context, private val followsPlayback: Boo
 
     fun play(uri: String) = start(uri, uri, { play(uri) }, { play(uri) })
 
+    /** Plays songs that aren't a playlist. The Spotify app can only be given the first one. */
+    fun playSongs(uris: List<String>, index: Int) {
+        val uri = uris.getOrNull(index) ?: return
+        start(uri, uri, { playSongs(uris.drop(index)) }, { play(uri) })
+    }
+
     fun playInContext(contextUri: String, index: Int, trackUri: String?, uris: List<String>) =
         start(trackUri, contextUri, { playInContext(contextUri, index, trackUri, uris) }, { playInContext(contextUri, index, trackUri) })
 

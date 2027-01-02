@@ -41,7 +41,17 @@ data class AlbumItem(
     val artists: String,
     val imageUrl: String?,
     val year: String,
+    /** Like 2026-05-31, or only a year for some old ones. */
+    val released: String = year,
 )
+
+data class ArtistItem(val id: String, val name: String)
+
+/** A song and when it was liked. */
+data class Liked(val track: TrackItem, val at: Long)
+
+/** A song from Spotify's play history, and the album or playlist it was played from. */
+data class Played(val track: TrackItem, val at: Long, val contextUri: String?, val album: AlbumItem?)
 
 data class Page<T>(val items: List<T>, val total: Int, val hasMore: Boolean)
 
@@ -136,13 +146,34 @@ class SpotifyApi(private val auth: SpotifyAuth, private val offline: OfflineStor
         )
     }
 
-    suspend fun recentlyPlayed(): List<TrackItem> =
-        get("/me/player/recently-played?limit=30").optJSONArray("items").objects()
-            .mapNotNull { it.optJSONObject("track")?.toTrack() }
-            .distinctBy { it.uri }
+    /** Your play history as Spotify has it: the last 50 songs, newest first. */
+    suspend fun recentlyPlayed(): List<Played> =
+        get("/me/player/recently-played?limit=50").optJSONArray("items").objects().mapNotNull { j ->
+            val song = j.optJSONObject("track") ?: return@mapNotNull null
+            Played(
+                track = song.toTrack() ?: return@mapNotNull null,
+                at = j.time("played_at"),
+                contextUri = j.optJSONObject("context")?.optString("uri")?.takeIf { it.isNotBlank() },
+                album = song.optJSONObject("album")?.toAlbum(),
+            )
+        }
 
-    suspend fun topTracks(): List<TrackItem> =
-        get("/me/top/tracks?limit=20&time_range=short_term").optJSONArray("items").objects().mapNotNull { it.toTrack() }
+    /** [range] is short_term (a month), medium_term (half a year) or long_term. */
+    suspend fun topTracks(range: String): List<TrackItem> =
+        get("/me/top/tracks?limit=50&time_range=$range").optJSONArray("items").objects().mapNotNull { it.toTrack() }
+
+    suspend fun topArtists(range: String, freshFor: Long): List<ArtistItem> =
+        get("/me/top/artists?limit=10&time_range=$range", freshFor = freshFor).optJSONArray("items").objects()
+            .map { ArtistItem(it.optString("id"), it.optString("name")) }
+
+    /** [kind] is album or single. A copy younger than [freshFor] is used as it is. */
+    suspend fun artistAlbums(id: String, kind: String, freshFor: Long): List<AlbumItem> =
+        get("/artists/$id/albums?include_groups=$kind&limit=10", freshFor = freshFor).optJSONArray("items").objects().mapNotNull { it.toAlbum() }
+
+    /** Liked songs with the day they were liked, newest first. */
+    suspend fun likedWithDates(offset: Int, freshFor: Long): Page<Liked> =
+        get("/me/tracks?limit=50&offset=$offset", freshFor = freshFor)
+            .page { j -> j.optJSONObject("track")?.toTrack()?.let { Liked(it, j.time("added_at")) } }
 
     /** Search returns at most 10 results per type since February 2026. */
     suspend fun search(query: String): SearchResults {
@@ -193,6 +224,9 @@ class SpotifyApi(private val auth: SpotifyAuth, private val offline: OfflineStor
 
     // --- JSON helpers ---
 
+    private fun JSONObject.time(name: String): Long =
+        runCatching { java.time.Instant.parse(optString(name)).toEpochMilli() }.getOrDefault(0)
+
     private fun <T> JSONObject.page(map: (JSONObject) -> T?): Page<T> {
         val items = optJSONArray("items").objects().mapNotNull(map)
         return Page(items, optInt("total", items.size), !isNull("next") && has("next"))
@@ -239,6 +273,7 @@ class SpotifyApi(private val auth: SpotifyAuth, private val offline: OfflineStor
             artists = optJSONArray("artists").objects().joinToString(", ") { it.optString("name") },
             imageUrl = optJSONArray("images").firstImage(),
             year = optString("release_date").take(4),
+            released = optString("release_date"),
         )
     }
 
@@ -248,8 +283,9 @@ class SpotifyApi(private val auth: SpotifyAuth, private val offline: OfflineStor
     private fun JSONArray?.firstImage(): String? =
         objects().firstOrNull()?.optString("url")?.takeIf { it.isNotBlank() }
 
-    private suspend fun get(path: String, keep: Boolean = true): JSONObject {
+    private suspend fun get(path: String, keep: Boolean = true, freshFor: Long = 0): JSONObject {
         val store = offline.takeIf { keep }
+        if (freshFor > 0) store?.load(path, freshFor)?.let { return JSONObject(it) }
         val text = try {
             send("GET", path).also { store?.save(path, it) }
         } catch (e: IOException) {

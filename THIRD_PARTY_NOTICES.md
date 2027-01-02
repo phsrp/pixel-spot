@@ -28,6 +28,8 @@ playback, decryption or download code is used here.
 The colours of the glass themes (`app/src/main/java/dev/vibe/pixelspot/ui/Glass.kt`) come from Mystify's theme files:
 Aurora, Bubblegum, Daylight, Dusk, and its standard Liquid Glass look.
 
+The rule for "Forgotten favorites" on Home (`data/HomeFeed.kt`) also follows Mystify's.
+
 ## Backdrop
 
 The glass themes' blur and bending use [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant, under the

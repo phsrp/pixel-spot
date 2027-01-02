@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,7 +26,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -47,7 +45,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,24 +60,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.size.Size
 import dev.vibe.pixelspot.Collection
-import dev.vibe.pixelspot.HomeData
 import dev.vibe.pixelspot.LibraryData
 import dev.vibe.pixelspot.data.AlbumItem
-import dev.vibe.pixelspot.data.Me
 import dev.vibe.pixelspot.data.PlaylistItem
 import dev.vibe.pixelspot.data.SearchResults
+import dev.vibe.pixelspot.data.Shelf
 import dev.vibe.pixelspot.data.TrackItem
-import dev.vibe.pixelspot.data.Wrapped
 import dev.vibe.pixelspot.pixelplay.presentation.components.SmartImage
 import dev.vibe.pixelspot.pixelplay.ui.theme.GoogleSansRounded
-import java.util.Calendar
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
@@ -93,6 +86,9 @@ class ListActions(
     val openPlaylist: (PlaylistItem) -> Unit,
     val openAlbum: (AlbumItem) -> Unit,
     val openLiked: () -> Unit,
+    /** Plays the songs of a row on Home, starting with this one. */
+    val playFrom: (Shelf, Int) -> Unit,
+    val openShelf: (String) -> Unit,
 )
 
 @Composable
@@ -113,132 +109,6 @@ internal fun ScreenHeader(title: String, trailing: @Composable () -> Unit = {}) 
             maxLines = 2,
         )
         trailing()
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun HomeScreen(me: Me?, data: HomeData, wrapped: Wrapped?, actions: ListActions, onRetry: () -> Unit, onSettings: () -> Unit) {
-    val greeting = remember {
-        when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-            in 5..11 -> "Good morning"
-            in 12..17 -> "Good afternoon"
-            else -> "Good evening"
-        }
-    }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomBarSpace)) {
-        item {
-            ScreenHeader(if (me != null) "$greeting,\n${me.name.substringBefore(' ')}" else greeting) {
-                SmartImage(
-                    model = me?.imageUrl,
-                    contentDescription = "Settings",
-                    shape = MaterialShapes.Cookie9Sided.toShape(),
-                    targetSize = Size(120, 120),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clickable(onClick = onSettings),
-                )
-            }
-        }
-        if (wrapped != null) item { WrappedBanner(wrapped) }
-        if (data.error != null) {
-            item { Notice(data.error) }
-            item { TextButton(onClick = onRetry, modifier = Modifier.padding(start = 12.dp)) { Text("Try again") } }
-        }
-        item { LikedSongsBanner(actions.openLiked) }
-
-        if (data.loading && data.recent.isEmpty()) item { Loading() }
-
-        if (data.recent.isNotEmpty()) {
-            item { SectionTitle("Jump back in") }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(data.recent.take(15), key = { it.uri }) { t ->
-                        ArtCard(t.name, t.artists, t.imageUrl, 150.dp, onClick = { actions.playTrack(t) })
-                    }
-                }
-            }
-        }
-        if (data.playlists.isNotEmpty()) {
-            item { SectionTitle("Your playlists") }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(data.playlists.take(20), key = { it.id }) { p ->
-                        ArtCard(p.name, "${p.trackCount} songs", p.imageUrl, 150.dp, onClick = { actions.openPlaylist(p) },
-                            shape = MaterialShapes.Square.toShape())
-                    }
-                }
-            }
-        }
-        if (data.top.isNotEmpty()) {
-            item { SectionTitle("On repeat lately") }
-            items(data.top, key = { "top" + it.uri }) { t ->
-                TrackRow(t, t.uri == actions.currentUri, actions.isPlaying, { actions.playTrack(t) }, { actions.queue(t) })
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun WrappedBanner(wrapped: Wrapped) {
-    val context = LocalContext.current
-    val c = MaterialTheme.colorScheme
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(36.dp))
-            .background(Brush.linearGradient(listOf(c.tertiary, c.primary)))
-            .clickable { openWrapped(context, wrapped.link) },
-    ) {
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 44.dp, y = (-44).dp)
-                .size(190.dp)
-                .clip(MaterialShapes.Cookie9Sided.toShape())
-                .background(c.onPrimary.copy(alpha = 0.12f)),
-        )
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${wrapped.year}", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black,
-                fontFamily = GoogleSansRounded, color = c.onPrimary)
-            Text("Your Spotify Wrapped is here", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                fontFamily = GoogleSansRounded, color = c.onPrimary)
-            Spacer(Modifier.height(8.dp))
-            Surface(shape = CircleShape, color = c.onPrimary, contentColor = c.primary) {
-                Text("Open in Spotify", Modifier.padding(horizontal = 20.dp, vertical = 10.dp), fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelLarge)
-            }
-        }
-    }
-}
-
-@Composable
-private fun LikedSongsBanner(onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .height(96.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(Brush.linearGradient(listOf(c.primary, c.tertiary)))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(c.onPrimary.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Favorite, null, tint = c.onPrimary) }
-            Spacer(Modifier.width(16.dp))
-            Text("Liked Songs", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, fontFamily = GoogleSansRounded, color = c.onPrimary)
-        }
     }
 }
 

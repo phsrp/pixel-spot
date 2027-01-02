@@ -9,11 +9,15 @@ import dev.vibe.pixelspot.data.ApiException
 import dev.vibe.pixelspot.data.Friend
 import dev.vibe.pixelspot.data.FriendsClient
 import dev.vibe.pixelspot.data.FriendsSignIn
+import dev.vibe.pixelspot.data.HomeCard
+import dev.vibe.pixelspot.data.HomeFeed
 import dev.vibe.pixelspot.data.Me
 import dev.vibe.pixelspot.data.OfflineStore
+import dev.vibe.pixelspot.data.PlayLog
 import dev.vibe.pixelspot.data.PlaylistItem
 import dev.vibe.pixelspot.data.Prefs
 import dev.vibe.pixelspot.data.SearchResults
+import dev.vibe.pixelspot.data.Shelf
 import dev.vibe.pixelspot.data.SpotifyApi
 import dev.vibe.pixelspot.data.SpotifyAuth
 import dev.vibe.pixelspot.data.TrackItem
@@ -28,6 +32,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -36,6 +43,9 @@ sealed interface Detail {
     data class Playlist(val item: PlaylistItem) : Detail
     data class Album(val item: AlbumItem) : Detail
     data object Liked : Detail
+
+    /** Everything in one of the rows on Home. */
+    data class HomeShelf(val id: String) : Detail
 }
 
 enum class Tab { HOME, SEARCH, LIBRARY, FRIENDS, SETTINGS }
@@ -57,12 +67,17 @@ data class Collection(
 )
 
 data class HomeData(
-    val recent: List<TrackItem> = emptyList(),
-    val top: List<TrackItem> = emptyList(),
+    /** The rows, in the order they're shown. */
+    val shelves: List<Shelf> = emptyList(),
+    /** Opened with the buttons at the top, not rows of their own. */
+    val history: Shelf? = null,
+    val discover: Shelf? = null,
     val playlists: List<PlaylistItem> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
-)
+) {
+    fun shelf(id: String): Shelf? = (shelves + listOfNotNull(history, discover)).find { it.id == id }
+}
 
 data class LibraryData(
     val playlists: List<PlaylistItem> = emptyList(),
@@ -72,6 +87,8 @@ data class LibraryData(
 )
 
 private const val PAGE_SIZE = 50
+private val HOME_ORDER = listOf(Shelf.FORGOTTEN, Shelf.JUMP_BACK_IN, Shelf.NEW, Shelf.REPEAT, Shelf.PLAYLISTS)
+private const val HOME_STALE_MS = 10 * 60 * 1000L
 private const val UPDATE_INTERVAL_MS = 2 * 60 * 60 * 1000L
 
 data class QueueState(
@@ -97,6 +114,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val api = SpotifyApi(auth, offline)
     val player = PixelPlayer(app)
     val updater = AppUpdater(app)
+    private val playLog = PlayLog(app)
+    private val feed = HomeFeed(api, playLog)
+    private var homeJob: Job? = null
+    private var homeLoadedAt = 0L
 
     val settings: StateFlow<UiSettings> = prefs.settings
 
@@ -141,6 +162,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (auth.isLoggedIn) loadEverything()
+        // A song counts as played after 30 seconds, like at Spotify.
+        viewModelScope.launch {
+            player.nowPlaying.map { np -> np?.trackUri?.takeIf { !np.isPaused } }.distinctUntilChanged().collectLatest { uri ->
+                if (uri == null) return@collectLatest
+                delay(30_000)
+                playLog.add(mapOf(uri to System.currentTimeMillis()))
+            }
+        }
         // Checks when the app opens fresh, then every 2 hours for as long as it keeps running.
         viewModelScope.launch {
             while (true) {
@@ -173,6 +202,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         player.stop()
         auth.logout()
         offline.clear()
+        homeJob?.cancel()
+        viewModelScope.launch { playLog.clear() }
         signOutOfFriends()
         _loggedIn.value = false
         _home.value = HomeData()
@@ -217,17 +248,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshHome() {
-        viewModelScope.launch {
+        homeJob?.cancel()
+        homeLoadedAt = System.currentTimeMillis()
+        homeJob = viewModelScope.launch {
             _home.update { it.copy(loading = true, error = null) }
             try {
-                val recent = runCatching { api.recentlyPlayed() }.getOrDefault(emptyList())
-                val top = runCatching { api.topTracks() }.getOrDefault(emptyList())
                 val playlists = arranged(api.myPlaylists().items)
-                _home.value = HomeData(recent, top, playlists, loading = false)
+                val recent = orNull { api.recentlyPlayed() }.orEmpty()
+                val top = orNull { api.topTracks("short_term") }.orEmpty()
+                playLog.add(recent.associate { it.track.uri to it.at })
+
+                val rows = mutableMapOf<String, Shelf>()
+                fun show(vararg made: Shelf) {
+                    made.forEach { rows[it.id] = it }
+                    _home.update { h ->
+                        // A row that hasn't been made again yet keeps what it showed.
+                        h.copy(shelves = HOME_ORDER.mapNotNull { id -> rows[id] ?: h.shelf(id) }.filter { it.cards.isNotEmpty() })
+                    }
+                }
+                _home.update { it.copy(playlists = playlists, history = feed.history(recent)) }
+                show(
+                    Shelf(Shelf.REPEAT, "On repeat lately", top.take(20).map { HomeCard.Song(it) }),
+                    Shelf(Shelf.PLAYLISTS, "Your playlists", playlists.map { HomeCard.Playlist(it) }),
+                )
+                show(feed.jumpBackIn(recent, playlists))
+                orNull { feed.forgotten(top + orNull { api.topTracks("medium_term") }.orEmpty()) }?.let { show(it) }
+                val saved = orNull { api.savedAlbums().items }.orEmpty().map { it.uri }
+                orNull { feed.fromArtists(saved.toSet() + recent.mapNotNull { it.album?.uri }) }?.let { (fresh, discover) ->
+                    show(fresh)
+                    _home.update { it.copy(discover = discover) }
+                }
+                _home.update { it.copy(loading = false) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _home.update { it.copy(loading = false, error = friendly(e)) }
             }
         }
+    }
+
+    private suspend fun <T> orNull(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     fun refreshLibrary() {
@@ -267,7 +332,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         list.add(to, list.removeAt(from))
         prefs.playlistOrder = list.map { it.id }
         _library.update { it.copy(playlists = list) }
-        _home.update { it.copy(playlists = arranged(it.playlists)) }
+        setHomePlaylists { arranged(it) }
+    }
+
+    private fun setHomePlaylists(change: (List<PlaylistItem>) -> List<PlaylistItem>) = _home.update { h ->
+        val playlists = change(h.playlists)
+        h.copy(
+            playlists = playlists,
+            shelves = h.shelves.map { s -> if (s.id == Shelf.PLAYLISTS) s.copy(cards = playlists.map { HomeCard.Playlist(it) }) else s },
+        )
     }
 
     // --- Navigation ---
@@ -275,6 +348,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun selectTab(t: Tab) {
         _tab.value = t
         _details.value = emptyList()
+        if (t == Tab.HOME && System.currentTimeMillis() - homeLoadedAt > HOME_STALE_MS) refreshHome()
     }
 
     fun open(detail: Detail) {
@@ -298,6 +372,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         collectionJob?.cancel()
         collectionJob = viewModelScope.launch {
             when (detail) {
+                is Detail.HomeShelf -> _collection.value = null // its songs are in [home]
                 is Detail.Playlist -> {
                     val p = detail.item
                     _collection.value = Collection(p.name, "${p.owner} · ${p.trackCount} songs", p.imageUrl, p.uri, total = p.trackCount)
@@ -343,7 +418,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 when (detail) {
                     is Detail.Playlist -> api.playlistTracks(detail.item.id, c.nextOffset)
                     Detail.Liked -> api.likedSongs(c.nextOffset)
-                    is Detail.Album -> null
+                    is Detail.Album, is Detail.HomeShelf -> null
                 }
             }.onSuccess { page ->
                 _collection.update { cur ->
@@ -398,7 +473,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val page = when (detail) {
                         is Detail.Playlist -> api.playlistTracks(detail.item.id, offset)
                         Detail.Liked -> api.likedSongs(offset)
-                        is Detail.Album -> return@launch // albums arrive in one piece
+                        is Detail.Album, is Detail.HomeShelf -> return@launch // these arrive in one piece
                     }
                     offset += PAGE_SIZE
                 } while (page.hasMore && offset < 10_000)
@@ -517,7 +592,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 api.addToPlaylist(playlist.id, trackUri)
                 val bump = { p: PlaylistItem -> if (p.id == playlist.id) p.copy(trackCount = p.trackCount + 1) else p }
                 _library.update { it.copy(playlists = it.playlists.map(bump)) }
-                _home.update { it.copy(playlists = it.playlists.map(bump)) }
+                setHomePlaylists { it.map(bump) }
                 onResult("Added to ${playlist.name}")
             } catch (e: ApiException) {
                 _playlistContents.update { it + (playlist.id to (it[playlist.id].orEmpty() - trackUri)) }

@@ -52,6 +52,7 @@ fun TrackRow(
     isPlaying: Boolean,
     onClick: () -> Unit,
     onQueue: (() -> Unit)? = null,
+    note: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     // The playing song turns into a pill, like in PixelPlayer.
@@ -91,7 +92,7 @@ fun TrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (track.isLocal) listOf("Local file", track.artists).filter { it.isNotBlank() }.joinToString(" · ") else track.artists,
+                    listOfNotNull("Local file".takeIf { track.isLocal }, note, track.artists).filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = content.copy(alpha = 0.7f),
                     maxLines = 1,
@@ -193,4 +194,4 @@ fun Notice(text: String, modifier: Modifier = Modifier) {
 }
 
 /** Room at the bottom of lists so the mini player and nav bar don't cover the last items. */
-val BottomBarSpace = 170.dp
+val BottomBarSpace = 180.dp
