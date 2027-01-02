@@ -7,3 +7,4 @@
 - New glass themes from Mystify, with Mystify's icons and shapes.
 - Floating bar at the bottom with all the tabs, and your profile picture at the top right.
 - Themes are easier to find in Settings.
+- Testing background downloads.

@@ -7,7 +7,7 @@ plugins {
 
 // Version: raise it for every release (see README, "What the version numbers mean").
 // The release tag must match it: version 1.0.0 is released with the tag v1.0.0.
-val appVersion = "2.0.3"
+val appVersion = "2.0.4-developmental"
 
 // Signing key. Its SHA-1 is registered in the Spotify dashboard, and Android only installs
 // updates signed with the same key, so every build must use this one key.
@@ -35,7 +35,7 @@ android {
         targetSdk = 36
         versionName = appVersion
         // Android only installs an update with a higher versionCode: 1.2.3 -> 10203.
-        versionCode = appVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
+        versionCode = appVersion.substringBefore("-").split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
     }
 
     signingConfigs {
