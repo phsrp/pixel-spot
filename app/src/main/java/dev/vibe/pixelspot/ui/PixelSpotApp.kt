@@ -101,6 +101,7 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
     val inApp by vm.player.inApp.collectAsStateWithLifecycle()
     val downloadedUris by vm.downloadedUris.collectAsStateWithLifecycle()
     val download by vm.download.collectAsStateWithLifecycle()
+    val downloadFailure by vm.downloadFailure.collectAsStateWithLifecycle()
     fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
 
     // Get the player ready as soon as we're logged in (e.g. right after the login page).
@@ -336,6 +337,9 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                 onCancel = vm::cancelDownload,
                 onClose = vm::closeDownloadDialog,
             )
+        }
+        downloadFailure?.let { message ->
+            DownloadFailureDialog(message = message, onClose = vm::dismissDownloadFailure)
         }
     }
     }

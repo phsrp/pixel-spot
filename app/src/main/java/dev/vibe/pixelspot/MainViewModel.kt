@@ -23,6 +23,7 @@ import dev.vibe.pixelspot.data.SpotifyAuth
 import dev.vibe.pixelspot.data.TrackItem
 import dev.vibe.pixelspot.data.UiSettings
 import dev.vibe.pixelspot.offline.DownloadQuality
+import dev.vibe.pixelspot.offline.DownloadOutcome
 import dev.vibe.pixelspot.offline.OfflineAudioStore
 import dev.vibe.pixelspot.player.PixelPlayer
 import dev.vibe.pixelspot.update.AppUpdate
@@ -139,6 +140,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val downloadedUris: StateFlow<Set<String>> = _downloadedUris.asStateFlow()
     private val _download = MutableStateFlow<DownloadState?>(null)
     val download: StateFlow<DownloadState?> = _download.asStateFlow()
+    private val _downloadFailure = MutableStateFlow<String?>(null)
+    val downloadFailure: StateFlow<String?> = _downloadFailure.asStateFlow()
     private var downloadJob: Job? = null
     private var syncJob: Job? = null
     private var homeJob: Job? = null
@@ -544,6 +547,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _download.value = null
     }
 
+    fun dismissDownloadFailure() {
+        _downloadFailure.value = null
+    }
+
+    /** A theme-matched popup when an automatic update can't download its songs. */
+    private fun reportDownloadFailure(outcome: DownloadOutcome) {
+        if (outcome.failed <= 0) return
+        _downloadFailure.value = if (outcome.done == 0) {
+            "Downloads aren't working right now. Try again later. If it keeps happening, check for an app update."
+        } else {
+            "Some songs couldn't be downloaded. Try again later."
+        }
+    }
+
     fun startDownload() {
         val state = _download.value ?: return
         if (state.running) return
@@ -568,6 +585,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     quality = state.selected,
                     token = { auth.accessToken() },
                     deviceId = prefs.deviceId,
+                    clientId = prefs.clientId.orEmpty(),
                     onProgress = { done, total, _ ->
                         _download.update { it?.copy(done = done, total = total) }
                     },
@@ -663,9 +681,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val info = audioStore.info(uri) ?: return@launch
             val tracks = runCatching { allTracks(detail) }.getOrNull() ?: return@launch
             val outcome = runCatching {
-                audioStore.sync(uri, tracks, { auth.accessToken() }, prefs.deviceId)
+                audioStore.sync(uri, tracks, { auth.accessToken() }, prefs.deviceId, prefs.clientId.orEmpty())
             }.getOrNull() ?: return@launch
             _downloadedUris.value = audioStore.downloadedUris()
+            reportDownloadFailure(outcome)
             if (outcome.done > 0) {
                 android.widget.Toast.makeText(
                     getApplication<android.app.Application>(),
@@ -682,8 +701,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val info = audioStore.info(uri) ?: continue
             val tracks = runCatching { tracksForUri(uri) }.getOrNull() ?: continue
             val outcome = runCatching {
-                audioStore.sync(uri, tracks, { auth.accessToken() }, prefs.deviceId)
+                audioStore.sync(uri, tracks, { auth.accessToken() }, prefs.deviceId, prefs.clientId.orEmpty())
             }.getOrNull() ?: continue
+            reportDownloadFailure(outcome)
             if (outcome.done > 0) {
                 android.widget.Toast.makeText(
                     getApplication<android.app.Application>(),

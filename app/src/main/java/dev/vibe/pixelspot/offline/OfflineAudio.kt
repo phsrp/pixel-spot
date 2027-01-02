@@ -15,7 +15,7 @@ object OfflineAudio {
 
     external fun initData(dir: String)
 
-    external fun fetchTrack(token: String, trackUri: String, quality: Int, deviceId: String): ByteArray?
+    external fun fetchTrack(token: String, trackUri: String, quality: Int, deviceId: String, clientId: String): ByteArray?
 
     /** Attribution for the engine's bundled audio tables. */
     external fun notice(): String

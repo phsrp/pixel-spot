@@ -113,7 +113,8 @@ class OfflineAudioStore(private val context: Context) {
         val s = e.message ?: ""
         return when {
             s.contains("429") || s.contains("rate-limited") -> "Spotify is rate limiting downloads. Wait a minute and try again."
-            s.contains("403") -> "Some songs can't be downloaded on this account."
+            s.contains("403") -> "Some songs can't be downloaded on this account. ($s)"
+            s.contains("decrypted audio is not Ogg or FLAC") -> "The audio format changed. Try again later, or check for an app update."
             else -> "Couldn't download a song. Check your connection and try again."
         }
     }
@@ -146,6 +147,7 @@ class OfflineAudioStore(private val context: Context) {
         quality: DownloadQuality,
         token: suspend () -> String?,
         deviceId: String,
+        clientId: String,
         onProgress: (done: Int, total: Int, current: String) -> Unit,
         isCancelled: () -> Boolean,
     ): FetchOutcome = withContext(Dispatchers.IO) {
@@ -168,7 +170,7 @@ class OfflineAudioStore(private val context: Context) {
             }
             try {
                 val access = token() ?: throw IllegalStateException("Not logged in")
-                val bytes = OfflineAudio.fetchTrack(access, trackUri, quality.code, deviceId)
+                val bytes = OfflineAudio.fetchTrack(access, trackUri, quality.code, deviceId, clientId)
                     ?: throw IllegalStateException("The audio engine returned nothing.")
                 if (bytes.size <= 4) throw IllegalStateException("The audio engine returned no audio.")
                 val audio = bytes.copyOfRange(4, bytes.size)
@@ -198,10 +200,11 @@ class OfflineAudioStore(private val context: Context) {
         quality: DownloadQuality,
         token: suspend () -> String?,
         deviceId: String,
+        clientId: String,
         onProgress: (done: Int, total: Int, current: String) -> Unit = { _, _, _ -> },
         isCancelled: () -> Boolean = { false },
     ): DownloadOutcome {
-        val outcome = fetchTracks(tracks, quality, token, deviceId, onProgress, isCancelled)
+        val outcome = fetchTracks(tracks, quality, token, deviceId, clientId, onProgress, isCancelled)
         withContext(Dispatchers.IO) {
             lock.withLock {
                 val manifest = readManifest()
@@ -235,6 +238,7 @@ class OfflineAudioStore(private val context: Context) {
         tracks: List<TrackItem>,
         token: suspend () -> String?,
         deviceId: String,
+        clientId: String,
         onProgress: (done: Int, total: Int, current: String) -> Unit = { _, _, _ -> },
         isCancelled: () -> Boolean = { false },
     ): DownloadOutcome = withContext(Dispatchers.IO) {
@@ -250,6 +254,7 @@ class OfflineAudioStore(private val context: Context) {
                 entry.quality,
                 token,
                 deviceId,
+                clientId,
                 onProgress,
                 isCancelled,
             )
