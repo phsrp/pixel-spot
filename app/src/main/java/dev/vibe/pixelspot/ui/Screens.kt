@@ -122,9 +122,9 @@ fun SearchScreen(results: SearchResults, searching: Boolean, onQuery: (String) -
                 value = query,
                 onValueChange = { query = it; onQuery(it) },
                 placeholder = { Text("Songs, albums, playlists") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                leadingIcon = { Icon(skinIcon(Icons.Rounded.Search), null) },
                 singleLine = true,
-                shape = RoundedCornerShape(50),
+                shape = skinShape(100.dp) { buttonCorner },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -184,7 +184,7 @@ fun LibraryScreen(data: LibraryData, actions: ListActions, onMovePlaylist: (Stri
         item(span = { GridItemSpan(2) }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LibTab.entries.forEach { t ->
-                    FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label) }, shape = RoundedCornerShape(50))
+                    FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label) }, shape = skinShape(100.dp) { buttonCorner })
                 }
             }
         }
@@ -199,14 +199,14 @@ fun LibraryScreen(data: LibraryData, actions: ListActions, onMovePlaylist: (Stri
         }
         item(span = { GridItemSpan(2) }) {
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = skinShape(28.dp) { cardCorner },
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = actions.openLiked),
             ) {
                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Favorite, null, tint = MaterialTheme.colorScheme.primary)
+                    Icon(skinIcon(Icons.Rounded.Favorite), null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text("Liked Songs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontFamily = GoogleSansRounded)
@@ -261,7 +261,7 @@ fun CollectionScreen(
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomBarSpace)) {
         item {
             Row(Modifier.statusBarsPadding().padding(8.dp)) {
-                FilledTonalIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                FilledTonalIconButton(onClick = onBack) { Icon(skinIcon(Icons.AutoMirrored.Rounded.ArrowBack), "Back") }
             }
         }
         item {
@@ -270,7 +270,7 @@ fun CollectionScreen(
                     SmartImage(
                         model = c.imageUrl,
                         contentDescription = c.title,
-                        shape = MaterialShapes.Cookie12Sided.toShape(),
+                        shape = (if (LocalGlass.current == null) MaterialShapes.Cookie12Sided.toShape() else skinShape(28.dp) { cover(220.dp) }),
                         targetSize = Size(600, 600),
                         modifier = Modifier.size(240.dp),
                     )
@@ -278,10 +278,10 @@ fun CollectionScreen(
                     Box(
                         Modifier
                             .size(240.dp)
-                            .clip(MaterialShapes.Cookie12Sided.toShape())
+                            .clip((if (LocalGlass.current == null) MaterialShapes.Cookie12Sided.toShape() else skinShape(28.dp) { cover(220.dp) }))
                             .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary))),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.Favorite, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+                    ) { Icon(skinIcon(Icons.Rounded.Favorite), null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onPrimary) }
                 }
                 Spacer(Modifier.height(18.dp))
                 Text(c.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, fontFamily = GoogleSansRounded,
@@ -292,17 +292,17 @@ fun CollectionScreen(
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { onPlay(0) }, enabled = c.contextUri != null || c.tracks.isNotEmpty(), modifier = Modifier.height(56.dp)) {
-                        Icon(Icons.Rounded.PlayArrow, null)
+                        Icon(skinIcon(Icons.Rounded.PlayArrow), null)
                         Spacer(Modifier.width(8.dp))
                         Text("Play")
                     }
                     FilledTonalButton(onClick = onShuffle, enabled = c.contextUri != null, modifier = Modifier.height(56.dp)) {
-                        Icon(Icons.Rounded.Shuffle, null)
+                        Icon(skinIcon(Icons.Rounded.Shuffle), null)
                         Spacer(Modifier.width(8.dp))
                         Text("Shuffle")
                     }
                     FilledTonalIconButton(onClick = onDownload, enabled = c.contextUri != null, modifier = Modifier.size(56.dp)) {
-                        Icon(Icons.Rounded.Download, "Download in Spotify")
+                        Icon(skinIcon(Icons.Rounded.Download), "Download in Spotify")
                     }
                 }
                 Spacer(Modifier.height(12.dp))

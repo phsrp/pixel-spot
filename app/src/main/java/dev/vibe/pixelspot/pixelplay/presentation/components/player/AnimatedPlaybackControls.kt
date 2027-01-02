@@ -2,6 +2,7 @@
 // See THIRD_PARTY_NOTICES.md.
 package dev.vibe.pixelspot.pixelplay.presentation.components.player
 
+import dev.vibe.pixelspot.ui.skinIcon
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -151,7 +152,7 @@ fun AnimatedPlaybackControls(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipPrevious,
+                    imageVector = skinIcon(Icons.Rounded.SkipPrevious),
                     contentDescription = "Anterior",
                     tint = tintPreviousIcon,
                     modifier = Modifier.size(iconSize)
@@ -219,7 +220,7 @@ fun AnimatedPlaybackControls(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipNext,
+                    imageVector = skinIcon(Icons.Rounded.SkipNext),
                     contentDescription = "Siguiente",
                     tint = tintNextIcon,
                     modifier = Modifier.size(iconSize)
@@ -241,7 +242,7 @@ private fun MorphingPlayPauseIcon(
         label = "playPauseCrossfade"
     ) { playing ->
         Icon(
-            imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            imageVector = skinIcon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow),
             contentDescription = if (playing) "Pausar" else "Reproducir",
             tint = tint,
             modifier = Modifier.size(size)

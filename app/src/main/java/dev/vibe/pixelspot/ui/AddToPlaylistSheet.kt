@@ -109,7 +109,7 @@ fun AddToPlaylistSheet(
                             )
                         }
                         when {
-                            alreadyIn -> Icon(Icons.Rounded.CheckCircle, "Already added", tint = MaterialTheme.colorScheme.primary)
+                            alreadyIn -> Icon(skinIcon(Icons.Rounded.CheckCircle), "Already added", tint = MaterialTheme.colorScheme.primary)
                             known == null -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         }
                     }

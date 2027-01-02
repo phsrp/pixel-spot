@@ -4,6 +4,8 @@
 
 package dev.vibe.pixelspot.pixelplay.presentation.components
 
+import androidx.compose.ui.graphics.RectangleShape
+import dev.vibe.pixelspot.ui.skinIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -78,11 +80,15 @@ internal fun MiniPlayerContentInternal(
     val nextInteraction = remember { MutableInteractionSource() }
     val miniPlayerIndication = remember { ripple(bounded = false) }
 
+    // Mystify lets the cover fill the left end of its bar, and only the play button has a face.
+    val glass = LocalGlass.current != null
+    val sideButton = if (glass) Color.Transparent else LocalMaterialTheme.current.onTertiary.copy(alpha = 0.18f)
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(MiniPlayerHeight)
-            .padding(start = 10.dp, end = 12.dp),
+            .padding(start = if (glass) 0.dp else 10.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -90,9 +96,9 @@ internal fun MiniPlayerContentInternal(
                 SmartImage(
                     model = artModel,
                     contentDescription = "Album art of $title",
-                    shape = CircleShape,
-                    targetSize = Size(150, 150),
-                    modifier = Modifier.size(44.dp)
+                    shape = if (glass) RectangleShape else CircleShape,
+                    targetSize = Size(200, 200),
+                    modifier = Modifier.size(if (glass) MiniPlayerHeight else 44.dp)
                 )
             }
             if (isCastConnecting) {
@@ -145,7 +151,7 @@ internal fun MiniPlayerContentInternal(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(LocalMaterialTheme.current.onTertiary.copy(alpha = 0.18f))
+                .background(sideButton)
                 .clickable(
                     interactionSource = previousInteraction,
                     indication = miniPlayerIndication,
@@ -157,7 +163,7 @@ internal fun MiniPlayerContentInternal(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.SkipPrevious,
+                imageVector = skinIcon(Icons.Rounded.SkipPrevious),
                 contentDescription = "Previous",
                 tint = LocalMaterialTheme.current.onTertiary,
                 modifier = Modifier.size(22.dp)
@@ -182,7 +188,7 @@ internal fun MiniPlayerContentInternal(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                imageVector = skinIcon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow),
                 contentDescription = if (isPlaying) "Pause" else "Play",
                 tint = LocalMaterialTheme.current.tertiary,
                 modifier = Modifier.size(22.dp)
@@ -195,7 +201,7 @@ internal fun MiniPlayerContentInternal(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(LocalMaterialTheme.current.onTertiary.copy(alpha = 0.18f))
+                .background(sideButton)
                 .clickable(
                     interactionSource = nextInteraction,
                     indication = miniPlayerIndication,
@@ -204,7 +210,7 @@ internal fun MiniPlayerContentInternal(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.SkipNext,
+                imageVector = skinIcon(Icons.Rounded.SkipNext),
                 contentDescription = "Next",
                 tint = LocalMaterialTheme.current.onTertiary,
                 modifier = Modifier.size(22.dp)

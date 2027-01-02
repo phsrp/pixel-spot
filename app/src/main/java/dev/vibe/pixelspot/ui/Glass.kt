@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
@@ -54,7 +56,23 @@ data class GlassLook(
     val text: Color, val muted: Color, val accent: Color,
     /** Puts the blurred cover of the current song behind everything. */
     val useCover: Boolean = false,
-)
+    /** Corner sizes. Without one, buttons have round ends and covers go by their size. */
+    val panelCorner: Dp = 26.dp, val cardCorner: Dp = 12.dp, val buttonCorner: Dp = 100.dp, private val coverCorner: Dp? = null,
+) {
+    /** Mystify's rule: small covers get a part of the theme's corners. */
+    fun cover(width: Dp): Dp =
+        if (coverCorner != null) coverCorner * (width / 160.dp).coerceIn(0.25f, 1f) else (width * 0.05f).coerceIn(6.dp, 20.dp)
+}
+
+/** The pink of Mystify's heart. */
+internal val MystifyPink = Color(0xFFFF83AC)
+
+/** [normal], or the glass theme's own corner size. */
+@Composable
+internal fun skinCorner(normal: Dp, glass: GlassLook.() -> Dp): Dp = LocalGlass.current?.glass() ?: normal
+
+@Composable
+internal fun skinShape(normal: Dp, glass: GlassLook.() -> Dp) = RoundedCornerShape(skinCorner(normal, glass))
 
 private val LiquidGlass = GlassLook(
     top = Color(0xFF6D55B8), bottom = Color(0xFF1B1A3A), glow = Color(0x40E7BEFF),
@@ -65,16 +83,19 @@ private val Aurora = GlassLook(
     top = Color(0xFF0F3D4A), bottom = Color(0xFF070D1F), glow = Color(0x5C3EF0B0),
     panel = Color(0xFF0D1F2B), raised = Color(0xFF15303F), hover = Color(0xFF1F4354),
     text = Color(0xFFEFFFFB), muted = Color(0xFFA9CFCE), accent = Color(0xFF5CF2C0),
+    panelCorner = 30.dp, cardCorner = 18.dp, buttonCorner = 20.dp, coverCorner = 16.dp,
 )
 private val Bubblegum = GlassLook(
     top = Color(0xFF8C3A72), bottom = Color(0xFF2A1140), glow = Color(0x5CFF9AD1),
     panel = Color(0xFF35183F), raised = Color(0xFF4A2355), hover = Color(0xFF61306D),
     text = Color(0xFFFFF4FB), muted = Color(0xFFE6BFDC), accent = Color(0xFFFF9AD1),
+    panelCorner = 40.dp, cardCorner = 26.dp, buttonCorner = 20.dp, coverCorner = 28.dp,
 )
 private val Dusk = GlassLook(
     top = Color(0xFF6B3550), bottom = Color(0xFF140F26), glow = Color(0x52FFA25C),
     panel = Color(0xFF241A33), raised = Color(0xFF352645), hover = Color(0xFF483457),
     text = Color(0xFFFFF3EA), muted = Color(0xFFDCBFC4), accent = Color(0xFFFFB27A),
+    panelCorner = 18.dp, buttonCorner = 12.dp, coverCorner = 8.dp,
 )
 
 /** Daylight's sky: the hour, its top and bottom colours, and the accent. */
@@ -102,6 +123,7 @@ private fun daylight(time: LocalTime): GlassLook {
         top = lerp(from.top, to.top, t), bottom = lerp(from.bottom, to.bottom, t), glow = accent.copy(alpha = 0.25f),
         panel = Color(0xFF232D4D), raised = Color(0xFF303B5E), hover = Color(0xFF3D496F),
         text = Color(0xFFF6F4FF), muted = Color(0xFFC3C8E0), accent = accent,
+        panelCorner = 24.dp, coverCorner = 14.dp,
     )
 }
 
@@ -227,7 +249,8 @@ internal fun FloatingBar(
         return
     }
     // Android 11 and older can't blur, so the bar is nearly solid there.
-    val tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.5f else 0.94f)
+    val tint = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, Color.Black, 0.45f)
+        .copy(alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.68f else 0.94f) // dark enough to read over white covers
     Box(
         modifier
             .drawBackdrop(

@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vibe.pixelspot.Detail
@@ -167,7 +166,7 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                 Tab.HOME -> {
                     val home by vm.home.collectAsStateWithLifecycle()
                     val wrapped by vm.wrapped.collectAsStateWithLifecycle()
-                    HomeScreen(me, home, wrapped, actions, onRetry = { vm.refreshHome() })
+                    HomeScreen(me, home, wrapped, actions, onRetry = { vm.refreshHome() }, onSettings = { vm.selectTab(Tab.SETTINGS) })
                 }
                 Tab.SEARCH -> {
                     val results by vm.search.collectAsStateWithLifecycle()
@@ -220,7 +219,7 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
             val current = np
             if (current != null) {
                 FloatingBar(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = skinShape(28.dp) { panelCorner },
                     color = MaterialTheme.colorScheme.tertiary,
                     backdrop = backdrop,
                     modifier = Modifier
@@ -250,12 +249,11 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                 Pill("New: Pixel Spot can play music itself. Tap to allow it on Spotify's login page.") { vm.prefs.clientId?.let(onLogin) }
                 Spacer(Modifier.height(4.dp))
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
             FloatingBar(
-                shape = RoundedCornerShape(36.dp),
+                shape = skinShape(36.dp) { panelCorner },
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 backdrop = backdrop,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
                     Modifier
@@ -270,10 +268,8 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                     if (settings.showFriends) {
                         NavItem(tab, Tab.FRIENDS, "Friends", R.drawable.rounded_person_24, R.drawable.rounded_person_24, vm::selectTab, details.isEmpty())
                     }
+                    NavItem(tab, Tab.SETTINGS, "Settings", R.drawable.rounded_settings_24, R.drawable.rounded_settings_24, vm::selectTab, details.isEmpty())
                 }
-            }
-            Spacer(Modifier.width(8.dp))
-            SettingsButton(me?.imageUrl, tab == Tab.SETTINGS && details.isEmpty(), backdrop) { vm.selectTab(Tab.SETTINGS) }
             }
         }
 
@@ -336,29 +332,6 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
     }
 }
 
-/** Your Spotify picture, next to the navigation bar. */
-@Composable
-internal fun SettingsButton(picture: String?, selected: Boolean, backdrop: Backdrop, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    FloatingBar(
-        shape = CircleShape,
-        color = if (selected) c.primary else c.surfaceContainerHigh,
-        backdrop = backdrop,
-        modifier = Modifier.size(72.dp),
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .then(if (selected) Modifier.background(c.primary) else Modifier)
-                .clickable(onClickLabel = "Settings", onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (picture != null) SmartImage(picture, "Settings", shape = CircleShape, targetSize = Size(200, 200), modifier = Modifier.size(62.dp))
-            else Icon(painterResource(R.drawable.rounded_settings_24), "Settings", tint = if (selected) c.onPrimary else c.onSurface)
-        }
-    }
-}
-
 /** PixelPlayer draws the mini player on its accent colour. On glass it needs light text instead. */
 @Composable
 internal fun MiniPlayerColors(content: @Composable () -> Unit) {
@@ -380,11 +353,15 @@ internal fun androidx.compose.foundation.layout.RowScope.NavItem(
     onSelect: (Tab) -> Unit,
     noDetailOpen: Boolean,
 ) {
+    val look = LocalGlass.current
+    val c = MaterialTheme.colorScheme
     CustomNavigationBarItem(
+        selectedIconColor = look?.accent ?: c.onSecondaryContainer,
+        indicatorColor = if (look == null) c.secondaryContainer else look.text.copy(alpha = 0.13f),
         selected = current == tab && noDetailOpen,
         onClick = { onSelect(tab) },
-        icon = { Icon(painterResource(icon), label) },
-        selectedIcon = { Icon(painterResource(selectedIcon), label) },
+        icon = { Icon(skinPainter(icon), label) },
+        selectedIcon = { Icon(skinPainter(selectedIcon), label) },
         label = { Text(label) },
     )
 }

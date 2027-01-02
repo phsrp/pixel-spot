@@ -1,5 +1,6 @@
 package dev.vibe.pixelspot.ui
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -78,12 +79,12 @@ private fun SignInCard(code: String?, onSignIn: () -> Unit) {
         )
     }
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = skinShape(28.dp) { cardCorner },
         color = glassy(MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp)
-            .glassEdge(RoundedCornerShape(28.dp)),
+            .glassEdge(skinShape(28.dp) { cardCorner }),
     ) {
         Column(Modifier.padding(20.dp)) {
             if (code == null) {
@@ -123,7 +124,7 @@ private fun DesktopWarning(onContinue: () -> Unit, onCancel: () -> Unit) {
 @Composable
 private fun FriendRow(friend: Friend, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(22.dp)
+    val shape = skinShape(22.dp) { cardCorner }
     Surface(
         shape = shape,
         color = glassy(colors.surfaceContainerLow),
@@ -138,7 +139,7 @@ private fun FriendRow(friend: Friend, onClick: () -> Unit) {
             SmartImage(
                 model = friend.imageUrl,
                 contentDescription = null,
-                shape = MaterialShapes.Cookie9Sided.toShape(),
+                shape = if (LocalGlass.current == null) MaterialShapes.Cookie9Sided.toShape() else CircleShape,
                 targetSize = Size(150, 150),
                 modifier = Modifier.size(54.dp),
             )

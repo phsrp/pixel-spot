@@ -30,7 +30,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -56,8 +55,8 @@ fun TrackRow(
 ) {
     val colors = MaterialTheme.colorScheme
     // The playing song turns into a pill, like in PixelPlayer.
-    val corner by animateDpAsState(if (isCurrent) 50.dp else 22.dp, spring(), label = "rowCorner")
-    val artCorner by animateDpAsState(if (isCurrent) 50.dp else 10.dp, spring(), label = "artCorner")
+    val corner by animateDpAsState(skinCorner(if (isCurrent) 50.dp else 22.dp) { cardCorner }, spring(), label = "rowCorner")
+    val artCorner by animateDpAsState(skinCorner(if (isCurrent) 50.dp else 10.dp) { cover(50.dp) }, spring(), label = "artCorner")
     val container by animateColorAsState(if (isCurrent) glassy(colors.primaryContainer, 0.8f) else glassy(colors.surfaceContainerLow), label = "rowColor")
     val content by animateColorAsState(if (isCurrent) colors.onPrimaryContainer else colors.onSurface, label = "rowContent")
 
@@ -106,7 +105,7 @@ fun TrackRow(
             // Spotify can't queue local files from outside its own app.
             if (onQueue != null && !track.isLocal) {
                 IconButton(onClick = onQueue) {
-                    Icon(painterResource(R.drawable.rounded_playlist_play_24), "Add to queue")
+                    Icon(skinPainter(R.drawable.rounded_playlist_play_24), "Add to queue")
                 }
             }
         }
@@ -132,7 +131,7 @@ fun ArtCard(
     imageUrl: String?,
     width: Dp?,
     onClick: () -> Unit,
-    shape: Shape = RoundedCornerShape(28.dp),
+    shape: Shape = skinShape(28.dp) { cover(width ?: 170.dp) },
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -183,7 +182,7 @@ fun Loading(modifier: Modifier = Modifier) {
 @Composable
 fun Notice(text: String, modifier: Modifier = Modifier) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = skinShape(24.dp) { cardCorner },
         color = glassy(MaterialTheme.colorScheme.secondaryContainer, 0.6f),
         modifier = modifier
             .fillMaxWidth()

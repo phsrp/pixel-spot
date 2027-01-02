@@ -2,6 +2,7 @@
 // See THIRD_PARTY_NOTICES.md.
 package dev.vibe.pixelspot.pixelplay.presentation.components
 
+import dev.vibe.pixelspot.ui.skinPainter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -29,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.vibe.pixelspot.pixelplay.presentation.components.LocalMaterialTheme
@@ -58,7 +58,7 @@ fun ToggleSegmentButton(
         onClick = onClick
     ) {
         Icon(
-            painter = painterResource(iconId),
+            painter = skinPainter(iconId),
             contentDescription = contentDesc,
             tint = if (active) activeContentColor else inactiveContentColor,
             modifier = Modifier.size(24.dp)

@@ -27,6 +27,10 @@ playback, decryption or download code is used here.
 
 The colours of the glass themes (`app/src/main/java/dev/vibe/pixelspot/ui/Glass.kt`) come from Mystify's theme files:
 Aurora, Bubblegum, Daylight, Dusk, and its standard Liquid Glass look.
+Their corner sizes do too.
+
+The icons of the glass themes (`ui/MystifyIcons.kt`) come from **rust-glass**, the drawing library inside Mystify.
+Copyright (c) 2026 Mohammad Amara, MIT licence (also available under Apache 2.0). Full text in `licenses/rust-glass-LICENSE.txt`.
 
 The rule for "Forgotten favorites" on Home (`data/HomeFeed.kt`) also follows Mystify's.
 

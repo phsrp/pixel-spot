@@ -1,5 +1,8 @@
 package dev.vibe.pixelspot.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,8 +62,9 @@ import dev.vibe.pixelspot.pixelplay.presentation.components.SmartImage
 import dev.vibe.pixelspot.pixelplay.ui.theme.GoogleSansRounded
 import java.util.Calendar
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun HomeScreen(me: Me?, data: HomeData, wrapped: Wrapped?, actions: ListActions, onRetry: () -> Unit) {
+fun HomeScreen(me: Me?, data: HomeData, wrapped: Wrapped?, actions: ListActions, onRetry: () -> Unit, onSettings: () -> Unit) {
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
             in 5..11 -> "Good morning"
@@ -72,12 +76,29 @@ fun HomeScreen(me: Me?, data: HomeData, wrapped: Wrapped?, actions: ListActions,
         Row(
             Modifier
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            listOf("New" to Shelf.NEW, "History" to Shelf.HISTORY, "Discover" to Shelf.DISCOVER).forEach { (label, id) ->
-                TopButton(label) { actions.openShelf(id) }
+            Row(
+                Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("New" to Shelf.NEW, "History" to Shelf.HISTORY, "Discover" to Shelf.DISCOVER).forEach { (label, id) ->
+                    TopButton(label) { actions.openShelf(id) }
+                }
             }
+            Spacer(Modifier.width(8.dp))
+            SmartImage(
+                model = me?.imageUrl,
+                contentDescription = "Your profile, opens Settings",
+                shape = if (LocalGlass.current == null) MaterialShapes.Cookie9Sided.toShape() else CircleShape,
+                targetSize = Size(140, 140),
+                modifier = Modifier
+                    .size(46.dp)
+                    .clickable(onClick = onSettings),
+            )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomBarSpace)) {
@@ -113,7 +134,7 @@ fun HomeScreen(me: Me?, data: HomeData, wrapped: Wrapped?, actions: ListActions,
 
 @Composable
 private fun TopButton(label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
+    val shape = skinShape(100.dp) { buttonCorner }
     Surface(
         onClick = onClick,
         shape = shape,
@@ -156,7 +177,7 @@ private fun ShelfTitle(title: String, onShowAll: () -> Unit) {
 
 @Composable
 private fun HomeCardView(shelf: Shelf, index: Int, width: Dp?, actions: ListActions) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = skinShape(20.dp) { cover(width ?: 170.dp) }
     when (val card = shelf.cards[index]) {
         is HomeCard.Song -> ArtCard(card.track.name, card.track.artists, card.track.imageUrl, width, { actions.playFrom(shelf, index) }, shape)
         is HomeCard.Album -> ArtCard(card.album.name, card.album.artists, card.album.imageUrl, width, { actions.openAlbum(card.album) }, shape)
@@ -173,7 +194,7 @@ private fun Shortcuts(data: HomeData, actions: ListActions) {
         (listOf(null) + data.playlists.take(5)).chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { p ->
-                    val shape = RoundedCornerShape(18.dp)
+                    val shape = skinShape(18.dp) { cardCorner }
                     Surface(
                         onClick = { if (p == null) actions.openLiked() else actions.openPlaylist(p) },
                         shape = shape,
@@ -189,7 +210,7 @@ private fun Shortcuts(data: HomeData, actions: ListActions) {
                                     .size(56.dp)
                                     .background(Brush.linearGradient(listOf(c.primary, c.tertiary))),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Rounded.Favorite, null, tint = c.onPrimary) }
+                            ) { Icon(skinIcon(Icons.Rounded.Favorite), null, tint = c.onPrimary) }
                             else SmartImage(p.imageUrl, null, shape = RoundedCornerShape(0.dp), targetSize = Size(160, 160), modifier = Modifier.size(56.dp))
                             Text(
                                 p?.name ?: "Liked Songs",
@@ -221,7 +242,7 @@ fun ShelfScreen(shelf: Shelf?, loading: Boolean, actions: ListActions, onBack: (
     ) {
         item(span = { GridItemSpan(2) }) {
             Column(Modifier.statusBarsPadding()) {
-                FilledTonalIconButton(onClick = onBack, modifier = Modifier.padding(8.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                FilledTonalIconButton(onClick = onBack, modifier = Modifier.padding(8.dp)) { Icon(skinIcon(Icons.AutoMirrored.Rounded.ArrowBack), "Back") }
                 if (shelf != null) {
                     Text(
                         shelf.title,

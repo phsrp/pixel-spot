@@ -232,8 +232,8 @@ private fun LockScreenGroup(settings: UiSettings, onChange: ((UiSettings) -> UiS
 
 @Composable
 internal fun Group(title: String, content: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(28.dp), color = glassy(MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth().glassEdge(RoundedCornerShape(28.dp))) {
+    Surface(shape = skinShape(28.dp) { panelCorner }, color = glassy(MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth().glassEdge(skinShape(28.dp) { panelCorner })) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontFamily = GoogleSansRounded,
                 color = MaterialTheme.colorScheme.primary)
@@ -247,7 +247,7 @@ internal fun Group(title: String, content: @Composable () -> Unit) {
 internal fun <T> ChipRow(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o ->
-            FilterChip(selected = o == selected, onClick = { onSelect(o) }, label = { Text(label(o)) }, shape = RoundedCornerShape(50))
+            FilterChip(selected = o == selected, onClick = { onSelect(o) }, label = { Text(label(o)) }, shape = skinShape(100.dp) { buttonCorner })
         }
     }
 }

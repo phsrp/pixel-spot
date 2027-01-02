@@ -56,7 +56,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -118,6 +117,7 @@ fun FullPlayer(
             }
     ) {
         GlassBackground()
+        val glass = LocalGlass.current != null
         Column(
             Modifier
                 .fillMaxSize()
@@ -139,7 +139,7 @@ fun FullPlayer(
                         .clickable(onClick = onCollapse),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(R.drawable.rounded_keyboard_arrow_down_24), "Close player", tint = scheme.tertiary)
+                    Icon(skinPainter(R.drawable.rounded_keyboard_arrow_down_24), "Close player", tint = scheme.tertiary)
                 }
                 Text(
                     "Now playing",
@@ -163,7 +163,7 @@ fun FullPlayer(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open in Spotify", tint = scheme.tertiary, modifier = Modifier.size(20.dp))
+                    Icon(skinIcon(Icons.AutoMirrored.Rounded.OpenInNew), "Open in Spotify", tint = scheme.tertiary, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(6.dp))
                 Box(
@@ -174,7 +174,7 @@ fun FullPlayer(
                         .clickable(onClick = onOpenQueue),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(R.drawable.rounded_queue_music_24), "Queue", tint = scheme.tertiary)
+                    Icon(skinPainter(R.drawable.rounded_queue_music_24), "Queue", tint = scheme.tertiary)
                 }
             }
 
@@ -202,10 +202,11 @@ fun FullPlayer(
                         height = 80.dp,
                         pressAnimationSpec = remember { tween(durationMillis = 240) },
                         releaseDelay = 220L,
-                        colorOtherButtons = scheme.tertiaryFixedDim,
-                        colorPlayPause = scheme.tertiaryFixedDim,
+                        // Mystify: a bright play button between two plain icons.
+                        colorOtherButtons = if (glass) Color.Transparent else scheme.tertiaryFixedDim,
+                        colorPlayPause = if (glass) scheme.onSurface else scheme.tertiaryFixedDim,
                         tintPlayPauseIcon = scheme.onTertiaryFixed,
-                        tintOtherIcons = scheme.onTertiaryFixed,
+                        tintOtherIcons = if (glass) scheme.onSurface else scheme.onTertiaryFixed,
                     )
                     Spacer(Modifier.height(14.dp))
                     BottomToggleRow(
@@ -235,7 +236,7 @@ private fun AlbumCover(artwork: Bitmap?, isPaused: Boolean) {
         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
         label = "AlbumArtScale",
     )
-    val shape = RoundedCornerShape(28.dp)
+    val shape = skinShape(28.dp) { cover(330.dp) }
     Box(
         Modifier
             .fillMaxWidth()
@@ -250,7 +251,7 @@ private fun AlbumCover(artwork: Bitmap?, isPaused: Boolean) {
         if (artwork != null) {
             Image(artwork.asImageBitmap(), "Album art", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
-            Icon(painterResource(R.drawable.ic_music_placeholder), null, Modifier.size(96.dp))
+            Icon(skinPainter(R.drawable.ic_music_placeholder), null, Modifier.size(96.dp))
         }
     }
 }
@@ -296,7 +297,7 @@ private fun SongInfoRow(
             modifier = Modifier.size(48.dp),
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = chipColor, contentColor = chipContent),
         ) {
-            Icon(painterResource(R.drawable.rounded_playlist_add_24), "Add to playlist")
+            Icon(skinPainter(R.drawable.rounded_playlist_add_24), "Add to playlist")
         }
     }
 }
@@ -392,12 +393,15 @@ private fun BottomToggleRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val m = Modifier.weight(1f)
+            val glass = LocalGlass.current != null
+            val activeBg = if (glass) scheme.onSurface.copy(alpha = 0.16f) else scheme.tertiaryFixed
+            val activeContent = if (glass) scheme.primary else scheme.onTertiaryFixed
             ToggleSegmentButton(
                 modifier = m,
                 active = isShuffleEnabled,
-                activeColor = scheme.tertiaryFixed,
+                activeColor = activeBg,
                 activeCornerRadius = rowCorners,
-                activeContentColor = scheme.onTertiaryFixed,
+                activeContentColor = activeContent,
                 inactiveColor = inactiveBg,
                 inactiveContentColor = scheme.onSurface,
                 onClick = onShuffleToggle,
@@ -407,9 +411,9 @@ private fun BottomToggleRow(
             ToggleSegmentButton(
                 modifier = m,
                 active = repeatMode != 0,
-                activeColor = scheme.tertiaryFixed,
+                activeColor = activeBg,
                 activeCornerRadius = rowCorners,
-                activeContentColor = scheme.onTertiaryFixed,
+                activeContentColor = activeContent,
                 inactiveColor = inactiveBg,
                 inactiveContentColor = scheme.onSurface,
                 onClick = onRepeatToggle,
@@ -419,9 +423,9 @@ private fun BottomToggleRow(
             ToggleSegmentButton(
                 modifier = m,
                 active = isFavorite,
-                activeColor = scheme.tertiaryFixed,
+                activeColor = activeBg,
                 activeCornerRadius = rowCorners,
-                activeContentColor = scheme.onTertiaryFixed,
+                activeContentColor = if (glass) MystifyPink else activeContent,
                 inactiveColor = inactiveBg,
                 inactiveContentColor = scheme.onSurface,
                 onClick = onFavoriteToggle,
