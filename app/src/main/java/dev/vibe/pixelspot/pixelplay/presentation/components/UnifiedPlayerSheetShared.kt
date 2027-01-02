@@ -4,15 +4,6 @@
 
 package dev.vibe.pixelspot.pixelplay.presentation.components
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ColorScheme
@@ -73,25 +65,21 @@ internal fun MiniPlayerContentInternal(
     isCastConnecting: Boolean,
     isPreparingPlayback: Boolean,
     onPlayPause: () -> Unit,
-    isLiked: Boolean,
-    onLike: () -> Unit,
+    onPrevious: () -> Unit,
     cornerRadiusAlb: Dp,
     onNext: () -> Unit,
-    /** How far the song is, from 0 to 1. Read again and again while it plays. */
-    progress: () -> Float,
     modifier: Modifier = Modifier
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val controlsEnabled = !isCastConnecting && !isPreparingPlayback
 
-    val likeInteraction = remember { MutableInteractionSource() }
+    val previousInteraction = remember { MutableInteractionSource() }
     val playPauseInteraction = remember { MutableInteractionSource() }
     val nextInteraction = remember { MutableInteractionSource() }
     val miniPlayerIndication = remember { ripple(bounded = false) }
 
-    Box(modifier) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(MiniPlayerHeight)
             .padding(start = 10.dp, end = 12.dp),
@@ -102,7 +90,7 @@ internal fun MiniPlayerContentInternal(
                 SmartImage(
                     model = artModel,
                     contentDescription = "Album art of $title",
-                    shape = RoundedCornerShape(cornerRadiusAlb),
+                    shape = CircleShape,
                     targetSize = Size(150, 150),
                     modifier = Modifier.size(44.dp)
                 )
@@ -159,40 +147,18 @@ internal fun MiniPlayerContentInternal(
                 .clip(CircleShape)
                 .background(LocalMaterialTheme.current.onTertiary.copy(alpha = 0.18f))
                 .clickable(
-                    interactionSource = likeInteraction,
+                    interactionSource = previousInteraction,
                     indication = miniPlayerIndication,
                     enabled = controlsEnabled
                 ) {
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onLike()
+                    onPrevious()
                 },
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = if (isLiked) "Remove from Liked Songs" else "Add to Liked Songs",
-                tint = LocalMaterialTheme.current.onTertiary,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(LocalMaterialTheme.current.onTertiary.copy(alpha = 0.18f))
-                .clickable(
-                    interactionSource = nextInteraction,
-                    indication = miniPlayerIndication,
-                    enabled = controlsEnabled
-                ) { onNext() },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.SkipNext,
-                contentDescription = "Next",
+                imageVector = Icons.Rounded.SkipPrevious,
+                contentDescription = "Previous",
                 tint = LocalMaterialTheme.current.onTertiary,
                 modifier = Modifier.size(22.dp)
             )
@@ -222,25 +188,27 @@ internal fun MiniPlayerContentInternal(
                 modifier = Modifier.size(22.dp)
             )
         }
-    }
-    MiniPlayerProgress(isPlaying, progress, Modifier.align(Alignment.BottomCenter))
-    }
-}
 
-/** The thin line along the bottom of the mini player. */
-@Composable
-private fun MiniPlayerProgress(isPlaying: Boolean, progress: () -> Float, modifier: Modifier) {
-    val color = LocalMaterialTheme.current.onTertiary
-    val at by produceState(progress(), isPlaying, progress) {
-        value = progress()
-        while (isPlaying) {
-            delay(500)
-            value = progress()
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(LocalMaterialTheme.current.onTertiary.copy(alpha = 0.18f))
+                .clickable(
+                    interactionSource = nextInteraction,
+                    indication = miniPlayerIndication,
+                    enabled = controlsEnabled
+                ) { onNext() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SkipNext,
+                contentDescription = "Next",
+                tint = LocalMaterialTheme.current.onTertiary,
+                modifier = Modifier.size(22.dp)
+            )
         }
-    }
-    Canvas(modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp).height(2.dp)) {
-        val y = size.height / 2
-        drawLine(color.copy(alpha = 0.2f), Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
-        drawLine(color, Offset(0f, y), Offset(size.width * at.coerceIn(0f, 1f), y), size.height, StrokeCap.Round)
     }
 }

@@ -354,6 +354,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun open(detail: Detail) {
         _details.update { it + detail }
         loadCollection(detail)
+        if (detail == Detail.HomeShelf(Shelf.HISTORY)) refreshHistory()
+    }
+
+    /** Asks Spotify again, so a song that just finished shows up. */
+    private fun refreshHistory() {
+        viewModelScope.launch {
+            val recent = orNull { api.recentlyPlayed() } ?: return@launch
+            playLog.add(recent.associate { it.track.uri to it.at })
+            _home.update { it.copy(history = feed.history(recent)) }
+        }
     }
 
     /** Returns false when there was nothing to go back from. */

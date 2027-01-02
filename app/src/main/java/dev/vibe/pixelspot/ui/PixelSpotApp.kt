@@ -220,7 +220,7 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
             val current = np
             if (current != null) {
                 FloatingBar(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.tertiary,
                     backdrop = backdrop,
                     modifier = Modifier
@@ -236,11 +236,9 @@ private fun MainScaffold(vm: MainViewModel, onLogin: (String) -> Unit) {
                         isCastConnecting = false,
                         isPreparingPlayback = false,
                         onPlayPause = vm.player::togglePlay,
-                        isLiked = liked,
-                        onLike = vm.player::toggleLike,
-                        cornerRadiusAlb = 10.dp,
+                        onPrevious = vm.player::previous,
+                        cornerRadiusAlb = 8.dp,
                         onNext = vm.player::next,
-                        progress = { if (current.durationMs > 0) current.livePosition().toFloat() / current.durationMs else 0f },
                     )
                     }
                 }
