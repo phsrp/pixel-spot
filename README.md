@@ -4,11 +4,8 @@
 
 Spotify remote for android, with lock screen player and more
 
-[![Download](https://img.shields.io/github/v/release/phsrp/pixel-spot?label=download&color=c4a7e7&style=for-the-badge)](https://github.com/phsrp/pixel-spot/releases/latest) ![Made with AI](https://img.shields.io/badge/made%20with-AI-ebbcba?style=for-the-badge) ![Android](https://img.shields.io/badge/platform-Android-31748f?style=for-the-badge)
+I will be adding screenshots later on after i get what i want with how the app looks.
 
-<img src="docs/screenshots/home.png" alt="Home screen" width="30%"> <img src="docs/screenshots/player.png" alt="Full player" width="30%"> <img src="docs/screenshots/settings.png" alt="Settings" width="30%">
-
-*Album art is blurred in these screenshots.*
 
 </div>
 
