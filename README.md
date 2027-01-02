@@ -4,7 +4,7 @@
 
 Spotify remote for android, with lock screen player and more
 
-I will be adding screenshots later on after i get what i want with how the app looks.
+*I will be adding screenshots later on after i get what i want with how the app looks.*
 
 
 </div>
